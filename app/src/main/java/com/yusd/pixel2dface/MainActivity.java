@@ -19,6 +19,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.activity.ComponentActivity;
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -50,6 +51,7 @@ public final class MainActivity extends ComponentActivity {
     private MaterialButton strictRecognitionButton, balancedRecognitionButton, comfortRecognitionButton;
     private MaterialButtonToggleGroup profileChooser;
     private TemplateStore.StateSnapshot displayedState;
+    private AlertDialog activeDialog;
     private long heartbeat;
     private int hookVersion;
     private boolean rendering, saving, resumed;
@@ -82,6 +84,10 @@ public final class MainActivity extends ComponentActivity {
     }
     @Override protected void onDestroy() {
         credentials.cancel();
+        if (activeDialog != null) {
+            activeDialog.dismiss();
+            activeDialog = null;
+        }
         updates.close();
         main.removeCallbacksAndMessages(null);
         super.onDestroy();
@@ -290,11 +296,11 @@ public final class MainActivity extends ComponentActivity {
         else startCapture(Constants.MODE_TEST, REQUEST_TEST);
     }
     private void confirmDeletion() {
-        new MaterialAlertDialogBuilder(this).setTitle("删除面容？")
+        showDialog(new MaterialAlertDialogBuilder(this).setTitle("删除面容？")
                 .setMessage("删除后将关闭人脸解锁")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("删除", (dialog, which) ->
-                        saveProtectedSetting(() -> TemplateStore.tryClearTemplates(this))).show();
+                        saveProtectedSetting(() -> TemplateStore.tryClearTemplates(this))));
     }
     private void selectRecognitionProfile(int profile) {
         renderState(); // Keep the saved selection until device credentials confirm the change.
@@ -321,10 +327,20 @@ public final class MainActivity extends ComponentActivity {
             }
         }
         details += "\n\n面容仅在本机处理。照片或视频也可能通过识别。";
-        new MaterialAlertDialogBuilder(this).setTitle("连接与关于").setMessage(details)
+        showDialog(new MaterialAlertDialogBuilder(this).setTitle("连接与关于").setMessage(details)
                 .setNeutralButton("刷新", (dialog, which) -> refreshState())
                 .setNegativeButton("检查更新", (dialog, which) -> updates.check())
-                .setPositiveButton("完成", null).show();
+                .setPositiveButton("完成", null));
+    }
+    private void showDialog(MaterialAlertDialogBuilder builder) {
+        if (isFinishing() || isDestroyed()) return;
+        if (activeDialog != null) activeDialog.dismiss();
+        AlertDialog next = builder.create();
+        activeDialog = next;
+        next.setOnDismissListener(d -> {
+            if (activeDialog == next) activeDialog = null;
+        });
+        next.show();
     }
     private void startCapture(String mode, int requestCode) {
         startActivityForResult(new Intent(this, FaceCaptureActivity.class)
@@ -383,11 +399,10 @@ public final class MainActivity extends ComponentActivity {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode != REQUEST_CAMERA) return;
         if (!cameraGranted() && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
-            new MaterialAlertDialogBuilder(this).setTitle("相机未授权")
+            showDialog(new MaterialAlertDialogBuilder(this).setTitle("相机未授权")
                     .setNegativeButton("返回", null)
                     .setPositiveButton("前往设置", (dialog, which) -> startActivity(new Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
-                    .show();
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())))));
         refreshState();
     }
     private int dp(int value) { return Ui.dp(this, value); }

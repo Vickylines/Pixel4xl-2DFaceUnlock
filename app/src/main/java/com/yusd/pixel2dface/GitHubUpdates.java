@@ -11,6 +11,8 @@ import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,7 +29,37 @@ final class GitHubUpdates {
     private GitHubUpdates() { }
 
     static Release check(String installedVersion) throws IOException, JSONException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(LATEST_API).openConnection();
+        return check(installedVersion, null);
+    }
+
+    static Release check(String installedVersion, RequestHandle handle) throws IOException, JSONException {
+        try {
+            return check(LATEST_API, installedVersion, handle);
+        } catch (RateLimitedException limited) {
+            if (handle != null && handle.isCancelled()) throw new InterruptedIOException("Update check cancelled");
+            HttpURLConnection page = (HttpURLConnection) new URL(RELEASES_URL + "/latest").openConnection();
+            try {
+                if (handle != null) handle.attach(page);
+                page.setConnectTimeout(TIMEOUT_MS);
+                page.setReadTimeout(TIMEOUT_MS);
+                page.setInstanceFollowRedirects(false);
+                page.setUseCaches(false);
+                page.setRequestMethod("HEAD");
+                int status = page.getResponseCode();
+                if (status != 302 && status != 301 && status != 307 && status != 308) throw limited;
+                return fromRedirect(page.getHeaderField("Location"), installedVersion);
+            } finally {
+                if (handle != null) handle.detach(page);
+                page.disconnect();
+            }
+        }
+    }
+
+    static Release check(String apiUrl, String installedVersion, RequestHandle handle)
+            throws IOException, JSONException {
+        if (handle != null && handle.isCancelled()) throw new InterruptedIOException("Update check cancelled");
+        HttpURLConnection connection = (HttpURLConnection) new URL(apiUrl).openConnection();
+        if (handle != null) handle.attach(connection);
         try {
             connection.setConnectTimeout(TIMEOUT_MS);
             connection.setReadTimeout(TIMEOUT_MS);
@@ -40,24 +72,42 @@ final class GitHubUpdates {
                     || connection.getHeaderField("Retry-After") != null))) {
                 throw new RateLimitedException();
             }
-            if (status != HttpURLConnection.HTTP_OK) throw new IOException("GitHub response " + status);
+            if (status != HttpURLConnection.HTTP_OK) throw new HttpStatusException(status);
             try (InputStream input = connection.getInputStream()) {
-                return parse(new JSONObject(readBody(input)), installedVersion);
+                return parse(new JSONObject(readBody(input, handle)), installedVersion);
             }
+        } catch (RuntimeException e) {
+            if (handle != null && handle.isCancelled()) {
+                InterruptedIOException cancelled = new InterruptedIOException("Update check cancelled");
+                cancelled.initCause(e);
+                throw cancelled;
+            }
+            throw e;
         } finally {
+            if (handle != null) handle.detach(connection);
             connection.disconnect();
         }
     }
 
-    private static String readBody(InputStream input) throws IOException {
+    private static String readBody(InputStream input, RequestHandle handle) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[4096];
         for (int count; (count = input.read(buffer)) != -1; ) {
-            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+            if (Thread.currentThread().isInterrupted() || (handle != null && handle.isCancelled())) {
+                throw new InterruptedIOException("Update check cancelled");
+            }
             if (output.size() + count > MAX_RESPONSE_BYTES) throw new IOException("Release response too large");
             output.write(buffer, 0, count);
         }
         return new String(output.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    static Release fromRedirect(String location, String installedVersion) throws JSONException {
+        String prefix = RELEASES_URL + "/tag/v";
+        if (location == null || !location.startsWith(prefix)) throw new JSONException("Unexpected release URL");
+        String version = location.substring(prefix.length());
+        String current = installedVersion == null ? "" : installedVersion.split("-", 2)[0];
+        return new Release(version, compareVersion(version, current) > 0, "", location, null, 0);
     }
 
     static Release parse(JSONObject response, String installedVersion) throws JSONException {
@@ -66,7 +116,8 @@ final class GitHubUpdates {
         String tag = response.getString("tag_name");
         if (!tag.startsWith("v")) throw new JSONException("Invalid release tag");
         String version = tag.substring(1);
-        boolean newer = compareVersion(version, installedVersion.split("-", 2)[0]) > 0;
+        String current = installedVersion == null ? "" : installedVersion.split("-", 2)[0];
+        boolean newer = compareVersion(version, current) > 0;
         String notes = response.isNull("body") ? "" : response.optString("body", "").trim();
         if (notes.codePointCount(0, notes.length()) > MAX_NOTES_CHARS)
             notes = notes.substring(0, notes.offsetByCodePoints(0, MAX_NOTES_CHARS)).trim() + "\n…";
@@ -117,4 +168,41 @@ final class GitHubUpdates {
     }
 
     static final class RateLimitedException extends IOException { }
+
+    static final class HttpStatusException extends IOException {
+        final int status;
+
+        HttpStatusException(int status) {
+            super("GitHub response " + status);
+            this.status = status;
+        }
+    }
+
+    /** Tracks cancellation and disconnects any active HTTP socket off the caller's critical path. */
+    static final class RequestHandle {
+        private final AtomicBoolean cancelled = new AtomicBoolean();
+        private final AtomicReference<HttpURLConnection> connection = new AtomicReference<>();
+
+        void attach(HttpURLConnection active) {
+            connection.set(active);
+            if (cancelled.get()) disconnect();
+        }
+
+        void detach(HttpURLConnection active) {
+            connection.compareAndSet(active, null);
+        }
+
+        boolean isCancelled() {
+            return cancelled.get();
+        }
+
+        void markCancelled() {
+            cancelled.set(true);
+        }
+
+        void disconnect() {
+            HttpURLConnection active = connection.getAndSet(null);
+            if (active != null) active.disconnect();
+        }
+    }
 }
