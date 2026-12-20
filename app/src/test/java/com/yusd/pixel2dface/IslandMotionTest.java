@@ -4,73 +4,99 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public final class IslandMotionTest {
-    @Test public void scanSettlesBeforeTurningAndCompletesOneRevolution() {
-        assertEquals(0f, IslandMotion.turn(0, IslandMotion.TURN_START_MS), 0);
-        assertEquals(1f, IslandMotion.turn(0, IslandMotion.TURN_END_MS), 0);
-        float previous = 0;
-        for (int t = 1; t <= IslandMotion.CYCLE_MS; t++) {
-            float angle = IslandMotion.turn(0, t);
-            assertTrue(angle >= previous && angle <= 1);
-            assertTrue("Angular velocity exceeded 520 degrees per second", (angle - previous) * 360_000 < 520);
-            previous = angle;
+    @Test public void openingAndClosingMeetAtTheSameCapsule() {
+        assertEquals(96,IslandMotion.height(IslandMotion.FIRST),0);
+        assertEquals(398,IslandMotion.height(51),0);
+        assertEquals(389,IslandMotion.height(IslandMotion.WAIT),0);
+        assertEquals(389,IslandMotion.height(IslandMotion.CONFIRMED),0);
+        assertEquals(96,IslandMotion.height(IslandMotion.LAST),0);
+        float previous = 389;
+        for (int i = 0; i <= 160; i++) {
+            float h = IslandMotion.height(102+i/10f);
+            assertTrue(h <= previous+.0001f && h >= 96);
+            previous = h;
         }
     }
 
-    @Test public void aVisibleOrbitKeepsItsClockAndFlowsIntoTheFirstStroke() {
-        for (int at = 560; at < IslandMotion.TURN_END_MS; at += 37) {
-            float phase = at / (float) IslandMotion.CYCLE_MS;
-            float captured = IslandMotion.confirmationPhase(phase, at, false);
-            assertEquals(phase, captured, 0);
-            for (int dt = 0; at + dt <= IslandMotion.TURN_END_MS; dt += 11) {
-                assertEquals(IslandMotion.turn(0, at + dt), IslandMotion.turn(captured, dt), .00001f);
+    @Test public void aLongOrRepeatedScanNeverShowsConfirmation() {
+        for (int i = 0; i <= 12000; i+=7) {
+            float f = IslandMotion.frame(i,false,0,0,true);
+            assertTrue(f >= IslandMotion.FIRST && f <= IslandMotion.WAIT);
+            if (i >= 767) assertEquals(IslandMotion.WAIT,f,0);
+        }
+    }
+
+    @Test public void successKeepsTheCurrentFrameAtAnyAge() {
+        for (int age = 0; age < 3000; age+=5) {
+            long duration = IslandMotion.resultDuration(age);
+            assertEquals(IslandMotion.frame(age,false,0,0,true),
+                    IslandMotion.frame(age,true,0,duration,true),0);
+            float previous = IslandMotion.FIRST;
+            for (int i = 0; i < duration; i+=4) {
+                float f = IslandMotion.frame(age+i,true,i,duration,true);
+                assertTrue(f >= previous && f <= IslandMotion.LAST);
+                previous = f;
             }
-            long duration = IslandMotion.resultDuration(captured);
-            assertTrue(IslandMotion.writingAge(IslandMotion.TURN_END_MS - at, duration) >= 0);
-            assertEquals(1, IslandMotion.turn(captured, duration), 0);
+            assertEquals(IslandMotion.LAST, IslandMotion.frame(age+duration,true,duration,duration,true),0);
         }
     }
 
-    @Test public void anEarlyFirstMatchBringsTheOrbitForwardAndStillCompletesIt() {
-        for (int at : new int[]{0, 140, 275, 400, 425}) {
-            float phase = at / (float) IslandMotion.CYCLE_MS;
-            float captured = IslandMotion.confirmationPhase(phase, at, false);
-            float takeoff = Math.max(0, 275 - at);
-            assertEquals(IslandMotion.turn(phase, 0), IslandMotion.turn(captured, 0), 0);
-            assertEquals(0, IslandMotion.turn(captured, takeoff), .000001f);
-            assertTrue(IslandMotion.turn(captured, takeoff + 550) > .50f);
-            assertEquals(1, IslandMotion.turn(captured, takeoff + 1070), .000001f);
-        }
+    @Test public void confirmationDoesNotWaitForAnotherCycleOnLateResults() {
+        assertEquals(1080,IslandMotion.resultDuration(800));
+        assertEquals(1080,IslandMotion.resultDuration(5000));
+        assertEquals(1510,IslandMotion.resultDuration(150));
+        assertEquals(1660,IslandMotion.resultDuration(0));
+        assertEquals(82,IslandMotion.frame(1120,true,320,1080,true),.02);
+        assertEquals(91,IslandMotion.frame(1300,true,500,1080,true),.02);
+        assertEquals(102,IslandMotion.frame(1460,true,660,1080,true),.02);
     }
 
-    @Test public void aSettledSmileWritesImmediatelyAndARestoredSilverFaceNeedsOnlyItsColorChange() {
-        float landed = IslandMotion.TURN_END_MS / (float) IslandMotion.CYCLE_MS;
-        assertEquals(0, IslandMotion.writingAge(0, IslandMotion.resultDuration(landed)), 0);
-        for (float phase : new float[]{0, .06f, 1}) {
-            float captured = IslandMotion.confirmationPhase(phase, 2400, true);
-            assertEquals(1, IslandMotion.turn(captured, 0), 0);
-            assertEquals(-60, IslandMotion.writingAge(0, IslandMotion.resultDuration(captured)), 0);
-        }
-    }
-
-    @Test public void theShellMovesMostOfItsDistanceBeforeTheTail() {
-        assertEquals(.50f, IslandMotion.collapse(150, IslandMotion.CLOSE_MS), .035f);
-        assertEquals(.87f, IslandMotion.collapse(267, IslandMotion.CLOSE_MS), .025f);
-        assertEquals(.98f, IslandMotion.collapse(367, IslandMotion.CLOSE_MS), .015f);
-    }
-
-    @Test public void fullCheckHasItsOwnHoldBeforeTheCenteredExit() {
-        for (int i = 0; i <= 100; i++) {
-            float phase = i / 100f;
-            long duration = IslandMotion.resultDuration(phase);
-            float checkDone = -IslandMotion.writingAge(0, duration) + IslandMotion.WRITE_END_MS;
-            assertEquals(0, IslandMotion.collapse(checkDone + IslandMotion.CHECK_HOLD_MS, duration), 0);
-            float previous = 0;
-            for (int t = 0; t <= IslandMotion.CLOSE_MS; t++) {
-                float closed = IslandMotion.collapse(duration - IslandMotion.CLOSE_MS + t, duration);
-                assertTrue(closed + .000001f >= previous && closed <= 1.000001f);
-                previous = closed;
+    @Test public void quickConfirmationKeepsTheFaceAndTheExpandingShellContinuous() {
+        for (int age : new int[]{0,150,379,380,430,560,715,900,1660}) {
+            long duration=IslandMotion.resultDuration(age);
+            float last=IslandMotion.glyphFrame(age,IslandMotion.entrance(age),true,false);
+            for (int t=1;t<=duration;t++) {
+                float stage=IslandMotion.frame(age+t,true,t,duration,true);
+                float glyph=IslandMotion.glyphFrame(age+t,stage,true,false);
+                assertTrue(glyph>=last && glyph-last<.1f);
+                last=glyph;
             }
-            assertEquals(1, previous, 0);
         }
+    }
+
+    @Test public void tailStaysContinuousAtDifferentRefreshRatesAndAfterRetry() {
+        for (int hz : new int[]{60,90,120}) {
+            for (int scanAge : new int[]{0,150,550,900,4200}) {
+                long duration = IslandMotion.resultDuration(scanAge);
+                float last = 389;
+                for (int i = hz/2; i >= 0; i--) {
+                    float elapsed = duration - i*1000f/hz;
+                    float frame = IslandMotion.frame(scanAge+elapsed,true,elapsed,duration,true);
+                    float height = IslandMotion.height(frame);
+                    assertTrue(height <= last+.001f);
+                    // No step exceeds the peak reference velocity, allowing for interpolation.
+                    assertTrue((last-height)*hz <= 56f*30);
+                    last = height;
+                }
+                assertEquals(96,last,0);
+            }
+        }
+    }
+
+    @Test public void clippedInnerRimKeepsItsCoverageAtThePole() {
+        for (int alpha : new int[]{0, 43, 160, 255}) {
+            assertEquals(0, IslandOrbit.innerAlpha(alpha,9,4,6));
+            assertEquals(Math.round(alpha*.5f), IslandOrbit.innerAlpha(alpha,5,4,6));
+            assertEquals(alpha, IslandOrbit.innerAlpha(alpha,4,4,6));
+            // The solid rail has already met the medial axis. The two
+            // vertices occupying this position must have the same colour.
+            assertEquals(alpha, IslandOrbit.innerAlpha(alpha,.1f,4,6));
+        }
+    }
+
+    @Test public void disabledAnimationsKeepBothOutcomesLegible() {
+        assertEquals(IslandMotion.WAIT,IslandMotion.frame(0,false,0,0,false),0);
+        assertEquals(IslandMotion.CONFIRMED,IslandMotion.frame(0,true,1660,1660,false),0);
+        assertEquals(389,IslandMotion.height(IslandMotion.CONFIRMED),0);
     }
 }

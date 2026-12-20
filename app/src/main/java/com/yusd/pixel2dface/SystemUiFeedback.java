@@ -3,7 +3,6 @@ package com.yusd.pixel2dface;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityManager;
@@ -25,6 +24,7 @@ final class SystemUiFeedback {
     private Runnable retryAction;
     private boolean retryOnCredentialPage;
     private long resultTicket;
+    private final Object resultCallbacks = new Object();
     private int style = UnlockFaceAnimationView.STYLE_FACE_ID;
     private boolean scanningRequested;
     private boolean lightRequested;
@@ -121,8 +121,13 @@ final class SystemUiFeedback {
             animation.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
             animation.layout(left, top, left + width, top + height);
-            if (retryTarget != null && container instanceof FrameLayout)
-                retryTarget.place((FrameLayout)container);
+            if (retryTarget != null && container instanceof FrameLayout parent) {
+                try {
+                    retryTarget.place(parent);
+                } catch (RuntimeException rejected) {
+                    withdrawRetry(animation);
+                }
+            }
         } catch (Throwable error) {
             SystemUiLog.error("Native keyguard root rejected animation", error);
         }
@@ -134,7 +139,7 @@ final class SystemUiFeedback {
             lightRequested = false;
             stopLight();
             UnlockFaceAnimationView shown = animation;
-            if (shown != null) {
+            if (shown != null && shown.isSearching()) {
                 shown.showSuccess();
                 dismissAfterResult(shown);
             }
@@ -154,20 +159,38 @@ final class SystemUiFeedback {
                 }
                 ViewGroup parent = root.get();
                 boolean actionable = retry != null && parent instanceof FrameLayout;
+                // A repeated signal can withdraw an offer. It cannot renew a terminal
+                // result, replace the action or leave a second input region behind.
+                if (!shown.isSearching()) {
+                    if (shown.isFailure() && !actionable) withdrawRetry(shown);
+                    return;
+                }
                 shown.showFailure(actionable);
+                dismissAfterResult(shown);
                 if (actionable) {
                     retryAction = retry;
-                    long delay = shown.motionDelay(650);
-                    long pendingTicket = resultTicket + 1;
+                    long delay = shown.motionDelay(FocusFailure.RETRY_READY_MS);
+                    long pendingTicket = resultTicket;
                     main.postDelayed(() -> {
-                        if (animation != shown || resultTicket != pendingTicket || !shown.isFailure()) return;
-                        retryTarget = new RetrySwipeTarget(shown, () -> acceptRetry(shown,false));
-                        retryTarget.place((FrameLayout)parent);
-                    },delay);
+                        if (animation != shown || resultTicket != pendingTicket || !shown.isFailure()
+                                || retryAction == null || retryTarget != null) return;
+                        try {
+                            retryTarget = new RetrySwipeTarget(shown, () -> acceptRetry(shown,false));
+                            retryTarget.place((FrameLayout)parent);
+                        } catch (RuntimeException rejected) {
+                            withdrawRetry(shown);
+                            android.util.Log.w("Pixel2DFace", "Retry target unavailable");
+                        }
+                    }, resultCallbacks, delay);
                 }
-                dismissAfterResult(shown);
             }
         });
+    }
+
+    private void withdrawRetry(UnlockFaceAnimationView shown) {
+        retryAction = null;
+        removeRetryTarget();
+        shown.withdrawRetry();
     }
 
     boolean hasSwipeHint() {
@@ -190,28 +213,14 @@ final class SystemUiFeedback {
         Runnable action = retryAction;
         retryAction = null;
         retryOnCredentialPage = fromCredentialPage;
-        resultTicket++;
+        cancelResultCallbacks();
         shown.retrySearching(true);
         removeRetryTarget();
         action.run();
     }
 
     void resultHaptic(boolean success) {
-        onMain(() -> {
-            ViewGroup container = root.get();
-            if (container == null || !container.isShown()) return;
-            int effect;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                effect = success ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.REJECT;
-            } else {
-                effect = success ? HapticFeedbackConstants.KEYBOARD_TAP : HapticFeedbackConstants.LONG_PRESS;
-            }
-            try {
-                container.performHapticFeedback(effect);
-            } catch (RuntimeException error) {
-                SystemUiLog.error("Unable to play keyguard haptic feedback", error);
-            }
-        });
+        onMain(() -> ResultHaptics.play(root.get(), success));
     }
 
     void remove() {
@@ -235,14 +244,14 @@ final class SystemUiFeedback {
             hold = manager == null ? FocusFailure.HINT_HOLD_MS : manager.getRecommendedTimeoutMillis(
                     FocusFailure.HINT_HOLD_MS, AccessibilityManager.FLAG_CONTENT_TEXT | AccessibilityManager.FLAG_CONTENT_CONTROLS);
         }
-        main.postDelayed(() -> dismissIfCurrent(shown,ticket),
+        main.postDelayed(() -> dismissIfCurrent(shown,ticket), resultCallbacks,
                 hold + shown.motionDelay(shown.resultDuration()));
     }
 
     private void dismissIfCurrent(UnlockFaceAnimationView expected, long ticket) {
         if (animation != expected || ticket != resultTicket) return;
         if (retryTarget != null && retryTarget.tracking()) {
-            main.postDelayed(() -> dismissIfCurrent(expected,ticket),250);
+            main.postDelayed(() -> dismissIfCurrent(expected,ticket), resultCallbacks, 250);
             return;
         }
         retryAction = null;
@@ -255,12 +264,32 @@ final class SystemUiFeedback {
     private void removeRetryTarget() {
         RetrySwipeTarget target = retryTarget;
         retryTarget = null;
-        if (target != null && target.getParent() instanceof ViewGroup)
-            ((ViewGroup)target.getParent()).removeView(target);
+        if (target == null) return;
+        // A host can reject child removal during a layout pass. Retire input first.
+        target.retire();
+        if (target.getParent() instanceof ViewGroup parent) {
+            try {
+                parent.removeView(target);
+            } catch (RuntimeException rejected) {
+                parent.post(() -> {
+                    if (target.getParent() != parent) return;
+                    try {
+                        parent.removeView(target);
+                    } catch (RuntimeException unavailable) {
+                        android.util.Log.w("Pixel2DFace", "Unable to detach inactive retry target");
+                    }
+                });
+            }
+        }
+    }
+
+    private void cancelResultCallbacks() {
+        resultTicket++;
+        main.removeCallbacksAndMessages(resultCallbacks);
     }
 
     private void detachAnimation() {
-        resultTicket++;
+        cancelResultCallbacks();
         retryAction = null;
         retryOnCredentialPage = false;
         removeRetryTarget();

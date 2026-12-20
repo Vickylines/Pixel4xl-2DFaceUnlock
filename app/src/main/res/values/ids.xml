@@ -1,0 +1,5 @@
+<resources>
+    <item name="refresh_connection" type="id"/>
+    <item name="release_page" type="id"/>
+    <item name="dialog_heading" type="id"/>
+</resources>

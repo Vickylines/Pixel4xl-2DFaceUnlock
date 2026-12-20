@@ -73,6 +73,7 @@
             android:name=".ConfigProvider"
             android:authorities="${applicationId}.config"
             android:directBootAware="false"
+            android:permission="android.permission.STATUS_BAR_SERVICE"
             android:exported="true" />
 
         <!-- Keep the bundled ML Kit telemetry backend disabled when manual updates have Internet access. -->

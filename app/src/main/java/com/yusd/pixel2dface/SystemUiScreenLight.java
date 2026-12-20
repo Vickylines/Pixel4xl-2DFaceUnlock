@@ -8,6 +8,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
@@ -22,35 +23,62 @@ final class SystemUiScreenLight {
     private EdgeLight light;
     private float previousBrightness, appliedBrightness;
     private boolean brightnessChanged;
+    private long expiresAt;
     private final Runnable expiry = this::remove;
 
     SystemUiScreenLight(Handler main) { this.main = main; }
 
     void show(ViewGroup target, long deadline) {
+        long now = SystemClock.elapsedRealtime();
+        if (deadline <= now) {
+            remove();
+            return;
+        }
         if (container == target) {
+            if (now >= expiresAt) {
+                remove();
+                return;
+            }
+            if (deadline < expiresAt) scheduleExpiry(deadline);
             light.layout(0, 0, target.getWidth(), target.getHeight());
             return;
         }
         remove();
-        container = target;
         light = new EdgeLight(target.getContext());
         light.setClickable(false);
         light.setFocusable(false);
         light.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         light.setAlpha(ValueAnimator.areAnimatorsEnabled() ? 0f : 1f);
-        target.getOverlay().add(light);
+        try {
+            target.getOverlay().add(light);
+        } catch (RuntimeException unavailable) {
+            light = null;
+            android.util.Log.w("Pixel2DFace", "Window does not accept screen fill");
+            return;
+        }
+        container = target;
+        scheduleExpiry(deadline);
         light.layout(0, 0, target.getWidth(), target.getHeight());
-        // Also expires if a capture process dies without delivering its result.
-        main.postDelayed(expiry, Math.max(0, deadline - android.os.SystemClock.elapsedRealtime()));
         windowRoot = target.getRootView();
         if (windowRoot.getLayoutParams() instanceof WindowManager.LayoutParams attributes) {
-            previousBrightness = attributes.screenBrightness;
-            float userBrightness = Settings.System.getInt(target.getContext().getContentResolver(),
-                    Settings.System.SCREEN_BRIGHTNESS, 64) / 255f;
-            appliedBrightness = Math.max(previousBrightness, Math.max(.24f, Math.min(1f, userBrightness)));
-            attributes.screenBrightness = appliedBrightness;
-            brightnessChanged = true;
-            target.getContext().getSystemService(WindowManager.class).updateViewLayout(windowRoot, attributes);
+            try {
+                previousBrightness = attributes.screenBrightness;
+                float userBrightness = Settings.System.getInt(target.getContext().getContentResolver(),
+                        Settings.System.SCREEN_BRIGHTNESS, 64) / 255f;
+                appliedBrightness = Math.max(previousBrightness, Math.max(.24f, Math.min(1f, userBrightness)));
+                if (Float.compare(previousBrightness, appliedBrightness) != 0) {
+                    attributes.screenBrightness = appliedBrightness;
+                    brightnessChanged = true;
+                    target.getContext().getSystemService(WindowManager.class).updateViewLayout(windowRoot, attributes);
+                }
+            } catch (RuntimeException unavailable) {
+                // Some ROMs only allow the overlay. Do not leave a rejected brightness
+                // override in the LayoutParams used by the next normal window update.
+                if (brightnessChanged && Float.compare(attributes.screenBrightness, appliedBrightness) == 0)
+                    attributes.screenBrightness = previousBrightness;
+                brightnessChanged = false;
+                android.util.Log.w("Pixel2DFace", "Window brightness override unavailable");
+            }
         }
         if (ValueAnimator.areAnimatorsEnabled()) {
             light.animate().alpha(1f).setDuration(180L)
@@ -59,12 +87,23 @@ final class SystemUiScreenLight {
         android.util.Log.i("Pixel2DFace", "Low-light screen fill started");
     }
 
+    private void scheduleExpiry(long deadline) {
+        expiresAt = deadline;
+        main.removeCallbacks(expiry);
+        main.postDelayed(expiry, Math.max(0, deadline - SystemClock.elapsedRealtime()));
+    }
+
     void remove() {
         main.removeCallbacks(expiry);
         if (container == null) return;
         try {
             light.animate().cancel();
             container.getOverlay().remove(light);
+        } catch (RuntimeException unavailable) {
+            light.setVisibility(View.GONE);
+            android.util.Log.w("Pixel2DFace", "Window does not accept screen fill removal");
+        }
+        try {
             if (brightnessChanged && windowRoot.getLayoutParams() instanceof WindowManager.LayoutParams attributes
                     && Float.compare(attributes.screenBrightness, appliedBrightness) == 0) {
                 // Do not overwrite a newer brightness decision made by SystemUI itself.
@@ -73,12 +112,13 @@ final class SystemUiScreenLight {
                         .getSystemService(WindowManager.class).updateViewLayout(windowRoot, attributes);
             }
         } catch (RuntimeException failure) {
-            android.util.Log.w("Pixel2DFace", "Unable to restore screen light window", failure);
+            android.util.Log.w("Pixel2DFace", "Unable to restore screen light window");
         } finally {
             container = null;
             windowRoot = null;
             light = null;
             brightnessChanged = false;
+            expiresAt = 0;
             android.util.Log.i("Pixel2DFace", "Low-light screen fill removed");
         }
     }

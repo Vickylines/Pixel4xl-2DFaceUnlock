@@ -63,6 +63,31 @@ public final class CorruptStoreClearTest {
         assertTrue(store.isDirectory());
     }
 
+    @Test public void missingOrBrokenCountWithModelDataCannotLookLikeFirstUse() throws Exception {
+        for (String count : new String[]{null, "0", "not-a-number", "-3"}) {
+            Properties data = new Properties();
+            assertTrue(TemplateCodec.encodeInto(data, model()));
+            if (count == null) data.remove("template_count");
+            else data.setProperty("template_count", count);
+            data.setProperty("animation_style", "6");
+            AtomicStoreFiles.writeProperties(context.getFilesDir(), data);
+            byte[] before = Files.readAllBytes(store.toPath());
+            TemplateStore.StateSnapshot state = TemplateStore.readState(context);
+            assertFalse("incomplete local data must expose the existing recovery option", state.storageAvailable);
+            assertFalse(state.enrolled);
+            assertFalse(state.enabled);
+            assertArrayEquals(before, Files.readAllBytes(store.toPath()));
+            assertTrue(TemplateStore.tryClearTemplates(context));
+            assertCleared();
+            assertEquals(AnimationStyle.PADLOCK, TemplateStore.getAnimationStyle(context));
+        }
+        Properties empty = new Properties();
+        empty.setProperty("template_version", "4");
+        empty.setProperty("template_count", "0");
+        AtomicStoreFiles.writeProperties(context.getFilesDir(), empty);
+        assertTrue(TemplateStore.readState(context).storageAvailable);
+    }
+
     @Test public void validPreferencesSurviveClearAndOutstandingGrantsAreRevoked() throws Exception {
         assertTrue(TemplateStore.saveIdentityModel(context, model()));
         assertTrue(TemplateStore.trySetAnimationStyle(context, 1));

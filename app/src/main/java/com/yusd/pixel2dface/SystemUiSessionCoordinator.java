@@ -849,11 +849,11 @@ final class SystemUiSessionCoordinator {
     private boolean register(Context attached, BroadcastReceiver receiver, IntentFilter filter,
             String senderPermission) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                attached.registerReceiver(receiver, filter, senderPermission, main, Context.RECEIVER_EXPORTED);
-            } else {
-                attached.registerReceiver(receiver, filter, senderPermission, main);
-            }
+            // App signals require the module signature. Power events are protected
+            // system broadcasts. Both originate outside the receiving process.
+            int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    ? Context.RECEIVER_EXPORTED : 0;
+            attached.registerReceiver(receiver, filter, senderPermission, main, flags);
             return true;
         } catch (Throwable error) {
             SystemUiLog.error("Unable to register SystemUI receiver", error);
@@ -880,6 +880,7 @@ final class SystemUiSessionCoordinator {
                 }
                 Bundle diagnostics = new Bundle();
                 diagnostics.putInt("module_version", BuildConfig.VERSION_CODE);
+                diagnostics.putString("module_build", BuildConfig.MODULE_BUILD);
                 diagnostics.putString("platform", SystemUiCompat.platformLabel());
                 diagnostics.putBoolean("wake_method", wakeMethodInstalled);
                 diagnostics.putBoolean("power_broadcast", powerReceiver != null);

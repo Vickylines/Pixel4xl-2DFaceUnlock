@@ -45,9 +45,9 @@ final class UnlockCameraHost {
     }
 
     /** Prepare the window and cancellation listeners before asynchronous model loading. */
-    void prepareWindow() {
-        if (closed || prepared) return;
-        prepared = true;
+    boolean prepareWindow() {
+        if (closed) return false;
+        if (prepared) return true;
         activity.setShowWhenLocked(true);
         // Recognition follows an existing wake; it must never undo the user's sleep request.
         activity.setTurnScreenOn(false);
@@ -68,17 +68,31 @@ final class UnlockCameraHost {
         attributes.x = 0; attributes.y = 0; attributes.dimAmount = 0; attributes.alpha = 0;
         activity.getWindow().setAttributes(attributes);
         activity.getWindow().setLayout(1, 1);
+        try {
+            registerListeners();
+            prepared = true;
+            return true;
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException unavailable) {
+            // Do not start a capture that can miss a sleep or cancellation signal.
+            android.util.Log.w("Pixel2DFace", "Capture cancellation listener unavailable");
+            dismiss.run();
+            return false;
+        }
+    }
+
+    private void registerListeners() {
         // Sleep/cancel can arrive while the launch grant and model are still loading.
         // Waiting until attach() loses that cancellation if the screen wakes again quickly.
-        receiver = new BroadcastReceiver() {
+        BroadcastReceiver screen = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) { dismiss.run(); }
         };
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_USER_PRESENT);
-        if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(receiver, filter,
+        if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(screen, filter,
                 Context.RECEIVER_NOT_EXPORTED);
-        else activity.registerReceiver(receiver, filter);
-        cancelReceiver = new BroadcastReceiver() {
+        else activity.registerReceiver(screen, filter);
+        receiver = screen;
+        BroadcastReceiver cancel = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 if (intent != null && Constants.ACTION_CANCEL_CAPTURE.equals(intent.getAction())
                         && token != null && token.equals(intent.getStringExtra(Constants.EXTRA_SESSION_TOKEN))) {
@@ -89,13 +103,13 @@ final class UnlockCameraHost {
         };
         // A platform status-bar permission restricts senders; the token fences old sessions.
         IntentFilter cancelFilter = new IntentFilter(Constants.ACTION_CANCEL_CAPTURE);
-        ContextCompat.registerReceiver(activity, cancelReceiver, cancelFilter,
+        ContextCompat.registerReceiver(activity, cancel, cancelFilter,
                 "android.permission.STATUS_BAR_SERVICE", main, ContextCompat.RECEIVER_EXPORTED);
+        cancelReceiver = cancel;
     }
 
     void attach() {
-        if (closed || attached) return;
-        prepareWindow();
+        if (attached || !prepareWindow()) return;
         attached = true;
         activity.getWindow().getDecorView().post(this::notifyReady);
     }
@@ -110,8 +124,9 @@ final class UnlockCameraHost {
         Bundle extras = new Bundle();
         extras.putString(Constants.EXTRA_SESSION_TOKEN, token);
         extras.putBinder(Constants.EXTRA_ACTIVITY_TOKEN, binder);
-        activity.sendBroadcast(new Intent(Constants.ACTION_CAMERA_HOST_READY)
-                .setPackage(Constants.SYSTEM_UI_PACKAGE).putExtras(extras));
+        if (!sendToSystemUi(new Intent(Constants.ACTION_CAMERA_HOST_READY).putExtras(extras))) {
+            dismiss.run();
+        }
     }
 
     void awaitKeyguardDismissal() {
@@ -128,17 +143,31 @@ final class UnlockCameraHost {
         closed = true;
         releaseLockScreen();
         main.removeCallbacksAndMessages(null);
-        if (receiver != null) {
-            activity.unregisterReceiver(receiver);
-            receiver = null;
-        }
-        if (cancelReceiver != null) {
-            activity.unregisterReceiver(cancelReceiver);
-            cancelReceiver = null;
-        }
-        activity.sendBroadcast(new Intent(Constants.ACTION_CAMERA_HOST_FINISHED)
-                .setPackage(Constants.SYSTEM_UI_PACKAGE)
+        unregister(receiver);
+        receiver = null;
+        unregister(cancelReceiver);
+        cancelReceiver = null;
+        sendToSystemUi(new Intent(Constants.ACTION_CAMERA_HOST_FINISHED)
                 .putExtra(Constants.EXTRA_SESSION_TOKEN, token));
+    }
+
+    private void unregister(BroadcastReceiver listener) {
+        if (listener == null) return;
+        try {
+            activity.unregisterReceiver(listener);
+        } catch (IllegalArgumentException | SecurityException unavailable) {
+            android.util.Log.w("Pixel2DFace", "Capture listener unavailable on release");
+        }
+    }
+
+    boolean sendToSystemUi(Intent signal) {
+        try {
+            activity.sendBroadcast(signal.setPackage(Constants.SYSTEM_UI_PACKAGE));
+            return true;
+        } catch (SecurityException | IllegalStateException unavailable) {
+            android.util.Log.w("Pixel2DFace", "Capture signal unavailable");
+            return false;
+        }
     }
 
     void releaseLockScreen() {

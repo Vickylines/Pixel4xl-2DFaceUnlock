@@ -132,7 +132,14 @@ public final class TemplateStore {
     }
 
     static StateSnapshot readState(Context context) {
-        return read(context, StateSnapshot.unavailable(), StateSnapshot::new);
+        return AtomicStoreFiles.locked(context, StateSnapshot.unavailable(), directory -> {
+            try {
+                return new StateSnapshot(AtomicStoreFiles.readProperties(context, directory));
+            } catch (AtomicStoreFiles.CorruptDataException malformed) {
+                // Only a confirmed format/size error should offer the destructive repair action.
+                return new StateSnapshot(false);
+            }
+        });
     }
 
     static RecognitionSettings loadRecognitionSettings(Context context) {
@@ -216,28 +223,36 @@ public final class TemplateStore {
         final int recognitionProfile;
         final boolean legacyTemplates;
         final boolean storageAvailable;
+        final boolean readFailed;
         final boolean neuralTemplate;
         final long revision;
 
         StateSnapshot(Properties properties) { this(properties, TemplateCodec.decode(properties)); }
 
         private StateSnapshot(Properties properties, IdentityTemplate model) {
-            boolean claimsCurrentModel = TemplateCodec.supports(StorePolicy.integer(properties, "template_version", 1))
-                    && StorePolicy.integer(properties, "template_count", 0) != 0;
+            readFailed = false;
+            int version = StorePolicy.integer(properties, "template_version", 1);
+            int count = properties.containsKey("template_count")
+                    ? StorePolicy.integer(properties, "template_count", -1) : 0;
+            // Older empty stores can contain a version and a zero count. A remaining
+            // payload with no valid count must still be visible to the recovery UI.
+            boolean orphaned = count < 0 || (count == 0 && (properties.containsKey("embedding_centroid")
+                    || properties.containsKey("template_0") || properties.containsKey("identity_checksum")));
+            boolean claimsCurrentModel = TemplateCodec.supports(version) && count > 0;
             storageAvailable = StorePolicy.validFailureState(properties) && validRevision(properties)
-                    && (!claimsCurrentModel || model != null);
+                    && !orphaned && (!claimsCurrentModel || model != null);
             enrolled = model != null;
             neuralTemplate = model instanceof EmbeddingIdentity;
             enabled = storageAvailable && enrolled && StorePolicy.enabled(properties);
             lockoutUntil = storageAvailable ? StorePolicy.lockoutUntil(properties) : Long.MAX_VALUE;
             animationStyle = StorePolicy.animation(properties);
             recognitionProfile = StorePolicy.profile(properties);
-            legacyTemplates = StorePolicy.integer(properties, "template_count", 0) > 0
-                    && !TemplateCodec.supports(StorePolicy.integer(properties, "template_version", 1));
+            legacyTemplates = count > 0 && !TemplateCodec.supports(version);
             revision = StorePolicy.longValue(properties, REVISION, 0L);
         }
 
-        private StateSnapshot() {
+        private StateSnapshot(boolean readFailed) {
+            this.readFailed = readFailed;
             enabled = false;
             enrolled = false;
             neuralTemplate = false;
@@ -249,7 +264,7 @@ public final class TemplateStore {
             revision = -1L;
         }
 
-        static StateSnapshot unavailable() { return new StateSnapshot(); }
+        static StateSnapshot unavailable() { return new StateSnapshot(true); }
     }
 
     static final class RecognitionSettings {

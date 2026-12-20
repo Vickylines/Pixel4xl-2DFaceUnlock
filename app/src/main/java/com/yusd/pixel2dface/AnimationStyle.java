@@ -2,10 +2,10 @@ package com.yusd.pixel2dface;
 
 /** Stable persisted IDs shared by app settings, IPC and the SystemUI renderer. */
 final class AnimationStyle {
-    static final int FACE = 0, ISLAND = 1, FOCUS = 5;
+    static final int FACE = 0, ISLAND = 1, FOCUS = 5, PADLOCK = 6;
     // IDs 2 through 4 belonged to removed styles and remain reserved.
-    private static final int[] IDS = {FACE, ISLAND, FOCUS};
-    private static final String[] NAMES = {"面容光环", "灵动岛", "聚焦"};
+    private static final int[] IDS = {FACE, ISLAND, FOCUS, PADLOCK};
+    private static final String[] NAMES = {"面容光环", "灵动岛", "聚焦", "轻锁"};
     static final int COUNT = IDS.length;
     private AnimationStyle() { }
 

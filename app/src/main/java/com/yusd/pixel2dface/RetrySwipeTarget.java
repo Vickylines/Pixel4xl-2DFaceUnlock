@@ -57,8 +57,19 @@ final class RetrySwipeTarget extends View {
 
     boolean tracking() { return tracking; }
 
+    void retire() {
+        consumed = true;
+        if (release != null) release.cancel();
+        if (tracking && getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        tracking = false;
+        setClickable(false);
+        setFocusable(false);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setVisibility(GONE);
+    }
+
     @Override public boolean onTouchEvent(MotionEvent event) {
-        if (consumed) return false;
+        if (consumed || getParent() == null) return false;
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             if (release != null) release.cancel();

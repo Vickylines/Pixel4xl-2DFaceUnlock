@@ -3,6 +3,7 @@ package com.yusd.pixel2dface;
 import android.Manifest;
 import android.app.Activity;
 import android.app.KeyguardManager;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ActivityInfo;
@@ -50,11 +51,14 @@ public class FaceCaptureActivity extends ComponentActivity {
     private long firstMatchAt;
     private long confirmedAt;
     private long lastUiUpdateAt;
+    private String lastHint;
+    private float lastProgress;
     private long lastDiagnosticAt;
     private int processedFrames;
     private float bestScore = Float.MAX_VALUE;
     private boolean initialized;
     private boolean showingResult;
+    private boolean waitingForSettings;
     private boolean resultSuccess;
     private String resultMessage = "";
     private float resultScore;
@@ -76,7 +80,7 @@ public class FaceCaptureActivity extends ComponentActivity {
             // loading completes. Prepare the window and cancellation now; camera access and
             // the host-ready signal still require consuming the private launch grant.
             host = new UnlockCameraHost(this, sessionToken, this::finishHost);
-            host.prepareWindow();
+            if (!host.prepareWindow()) return;
             android.util.Log.i("Pixel2DFace", "Capture lockscreen window prepared");
         }
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -98,6 +102,7 @@ public class FaceCaptureActivity extends ComponentActivity {
             setContentView(content);
             if (savedInstanceState != null && savedInstanceState.getBoolean("showing_result")) {
                 finished.set(true);
+                waitingForSettings = savedInstanceState.getBoolean("waiting_for_settings");
                 showCaptureResult(savedInstanceState.getBoolean("result_success"),
                         savedInstanceState.getString("result_message", ""),
                         savedInstanceState.getFloat("result_score"));
@@ -117,16 +122,18 @@ public class FaceCaptureActivity extends ComponentActivity {
     private void requestCamera() {
         if (finished.get()) return;
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) initialize();
-        else if (isUnlock()) finishFailure(false, "相机未授权");
+        else if (isUnlock()) finishFailure(false, "需要相机权限");
         else requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA);
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (credentials.onActivityResult(requestCode, resultCode)) return;
-        if (requestCode == REQUEST_CAMERA && showingResult
-                && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-            restartCapture();
+        if (requestCode == REQUEST_CAMERA && showingResult && waitingForSettings) {
+            waitingForSettings = false;
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                restartCapture();
+        }
     }
 
     protected boolean isExternalUnlockHost() { return false; }
@@ -138,7 +145,7 @@ public class FaceCaptureActivity extends ComponentActivity {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode != REQUEST_CAMERA || finished.get()) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) initialize();
-        else finishFailure(false, "相机未授权");
+        else finishFailure(false, "需要相机权限");
     }
 
     private void initialize() {
@@ -159,12 +166,11 @@ public class FaceCaptureActivity extends ComponentActivity {
                 recordFrameOutcome("camera_" + reason);
                 passiveFailure.breakContinuity();
                 if (recognition != null) { recognition.clear(); showProgress(0); }
-                showDetail("拿稳手机");
+                showDetail("exposure".equals(reason) ? "调整光线" : "拿稳手机");
             }
             @Override public void onCameraError(String message) { finishFailure(false, message); }
             @Override public void onLowLight() {
-                if (isUnlock() && !finished.get()) sendBroadcast(new Intent(Constants.ACTION_LOW_LIGHT)
-                        .setPackage(Constants.SYSTEM_UI_PACKAGE)
+                if (isUnlock() && !finished.get()) host.sendToSystemUi(new Intent(Constants.ACTION_LOW_LIGHT)
                         .putExtra(Constants.EXTRA_SESSION_TOKEN, sessionToken));
             }
         });
@@ -205,7 +211,7 @@ public class FaceCaptureActivity extends ComponentActivity {
                 });
             } catch (Exception | LinkageError failure) {
                 android.util.Log.w("Pixel2DFace", "Capture initialization failed", failure);
-                finishFailure(false, "暂时无法识别");
+                finishFailure(false, "识别启动失败");
             }
         });
     }
@@ -217,12 +223,12 @@ public class FaceCaptureActivity extends ComponentActivity {
             firstFaceAt = detectedAt;
         }
         processedFrames++;
-        if (isUnlock() && passiveFailure.shouldStop(frame.reason, capturedAt)) {
-            recordFrameOutcome("CLOSED_EYES_STOP");
-            finishFailure(true, "请用锁屏密码");
-            return;
-        }
         if (frame.reason != FrameQualityPolicy.Reason.NONE) {
+            if (isUnlock() && passiveFailure.shouldStop(frame.reason, capturedAt)) {
+                recordFrameOutcome("CLOSED_EYES_STOP");
+                finishFailure(true, "请用锁屏密码");
+                return;
+            }
             recordFrameOutcome((frame.reason == FrameQualityPolicy.Reason.EYES_CLOSED
                     || frame.reason == FrameQualityPolicy.Reason.EYES_UNAVAILABLE)
                     && frame.sample != null ? "EYE_" + PassiveEyeGate.problem(
@@ -257,6 +263,12 @@ public class FaceCaptureActivity extends ComponentActivity {
         }
         RecognitionEngine.Decision decision = recognition.recognize(generation, capturedAt,
                 SystemClock.elapsedRealtime(), frame.sample, frame.texture, frame.geometry);
+        if (isUnlock() && passiveFailure.shouldStopAfterComparison(decision, frame.sample,
+                settings.model.maximumThreshold(), capturedAt)) {
+            recordFrameOutcome("MISMATCH_STOP");
+            finishFailure(true, "请重试");
+            return;
+        }
         if (decision.match.accepted && firstMatchAt == 0) firstMatchAt = SystemClock.elapsedRealtime();
         recordFrameOutcome(decision.reason == FrameQualityPolicy.Reason.NONE
                 ? decision.votes.confirmed ? "CONFIRMED"
@@ -311,11 +323,14 @@ public class FaceCaptureActivity extends ComponentActivity {
                 KeyguardManager keyguard = getSystemService(KeyguardManager.class);
                 if (power == null || !power.isInteractive() || keyguard == null
                         || !keyguard.isDeviceLocked()) { finishHost("inactive_after_success"); return; }
-                if (host != null) host.awaitKeyguardDismissal();
-                sendBroadcast(new Intent(Constants.ACTION_UNLOCK_RESULT).setPackage(Constants.SYSTEM_UI_PACKAGE)
+                host.awaitKeyguardDismissal();
+                if (!host.sendToSystemUi(new Intent(Constants.ACTION_UNLOCK_RESULT)
                         .putExtra(Constants.EXTRA_SESSION_TOKEN, sessionToken)
                         .putExtra(Constants.EXTRA_SUCCESS, true).putExtra(Constants.EXTRA_SCORE, score)
-                        .putExtra(Constants.EXTRA_STORE_REVISION, settings.state.revision));
+                        .putExtra(Constants.EXTRA_STORE_REVISION, settings.state.revision))) {
+                    finishHost("result_delivery_failed");
+                    return;
+                }
                 setResult(Activity.RESULT_OK, data);
             } else {
                 showCaptureResult(true, "", score);
@@ -351,8 +366,8 @@ public class FaceCaptureActivity extends ComponentActivity {
             if (host != null) host.releaseLockScreen();
             stopCapture();
             if (isFinishing() || isDestroyed()) return;
-            if (isUnlock() && sessionToken != null) sendBroadcast(new Intent(Constants.ACTION_UNLOCK_RESULT)
-                    .setPackage(Constants.SYSTEM_UI_PACKAGE).putExtra(Constants.EXTRA_SESSION_TOKEN, sessionToken)
+            if (isUnlock() && sessionToken != null) host.sendToSystemUi(new Intent(Constants.ACTION_UNLOCK_RESULT)
+                    .putExtra(Constants.EXTRA_SESSION_TOKEN, sessionToken)
                     .putExtra(Constants.EXTRA_SUCCESS, false).putExtra(Constants.EXTRA_CAN_RETRY, canRetry));
             setResult(Activity.RESULT_CANCELED, new Intent().putExtra(Constants.EXTRA_SCORE, bestScore)
                     .putExtra("message", message));
@@ -388,27 +403,39 @@ public class FaceCaptureActivity extends ComponentActivity {
                 new Intent().putExtra(Constants.EXTRA_SCORE, score).putExtra("message", message));
         boolean permissionMissing = checkSelfPermission(Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED;
-        content.showResult(success, isEnrollment(), message,
-                permissionMissing ? "授权相机" : "重试", () -> {
-                    if (permissionMissing) startActivityForResult(new Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:" + getPackageName())), REQUEST_CAMERA);
-                    else restartCapture();
-                }, this::finish);
+        String action = permissionMissing ? "授权相机" : success ? "再测一次" : "重试";
+        content.showResult(success, isEnrollment(), message, action,
+                this::retryCapture, this::finish);
+    }
+
+    private void retryCapture() {
+        if (waitingForSettings || isFinishing() || isDestroyed()) return;
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            restartCapture();
+            return;
+        }
+        waitingForSettings = Ui.openSettings(this, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + getPackageName())), REQUEST_CAMERA);
     }
 
     private void restartCapture() {
+        if (isFinishing() || isDestroyed()) return;
         // Each retry owns a fresh camera, enrollment and credential challenge. Forward
         // the original caller so attempts do not accumulate in the back stack.
-        startActivity(new Intent(this, FaceCaptureActivity.class)
-                .putExtra(Constants.EXTRA_MODE, mode).addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT));
-        finish();
+        try {
+            startActivity(new Intent(this, FaceCaptureActivity.class)
+                    .putExtra(Constants.EXTRA_MODE, mode).addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT));
+            finish();
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            android.widget.Toast.makeText(this, "识别启动失败", android.widget.Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override protected void onSaveInstanceState(@NonNull Bundle state) {
         super.onSaveInstanceState(state);
         if (showingResult) {
             state.putBoolean("showing_result", true);
+            state.putBoolean("waiting_for_settings", waitingForSettings);
             state.putBoolean("result_success", resultSuccess);
             state.putString("result_message", resultMessage);
             state.putFloat("result_score", resultScore);
@@ -465,14 +492,18 @@ public class FaceCaptureActivity extends ComponentActivity {
     }
 
     private void showProgress(float progress) {
-        if (content != null) main.post(() -> {
+        if (content == null || progress == lastProgress) return;
+        lastProgress = progress;
+        main.post(() -> {
             if (!finished.get() && !isDestroyed()) content.showProgress(progress);
         });
     }
     private void showDetail(String message) {
-        if (content == null) return;
+        if (content == null || message.equals(lastHint)) return;
         long now = SystemClock.elapsedRealtime();
-        if (now - lastUiUpdateAt < 350) return;
+        if (!message.isEmpty() && lastHint != null && !lastHint.isEmpty()
+                && now - lastUiUpdateAt < 350) return;
+        lastHint = message;
         lastUiUpdateAt = now;
         main.post(() -> { if (!finished.get() && !isDestroyed()) content.showDetail(message); });
     }

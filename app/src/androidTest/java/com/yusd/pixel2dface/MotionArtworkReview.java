@@ -156,7 +156,7 @@ final class MotionArtworkReview {
         if (!greenInk(image,-6,4) || !greenInk(image,4.7f,0))
             throw new AssertionError("Missing Focus result strokes: " + failed);
         if (!greenInk(image,23.2f,0) || !greenInk(image,0,-23.2f))
-            throw new AssertionError("The four Focus corners did not close into the result ring");
+            throw new AssertionError("The Focus reticle did not close around the checkmark");
         if (Color.green(image.getPixel(264,234)) > 20 || Color.alpha(image.getPixel(264,104)) < 250
                 || Color.alpha(image.getPixel(264,65)) != 0)
             throw new AssertionError("Success requires a clean black tile behind its checkmark");

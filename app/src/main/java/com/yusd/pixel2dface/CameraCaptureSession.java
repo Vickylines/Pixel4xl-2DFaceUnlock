@@ -75,6 +75,7 @@ final class CameraCaptureSession {
     private Camera camera;
     private ImageAnalysis analysis;
     private Preview preview;
+    private volatile boolean detached;
     private long requestedAt;
     private boolean firstImageLogged;
     private long firstImageAt;
@@ -113,7 +114,7 @@ final class CameraCaptureSession {
         try {
             bind(previewView);
         } catch (RuntimeException failure) {
-            failCamera("Front camera initialization failed", "无法打开相机", failure);
+            failCamera("Front camera initialization failed", "相机启动失败", failure);
         }
     }
 
@@ -123,7 +124,7 @@ final class CameraCaptureSession {
             if (neural) embedder = new MobileFaceEmbedder(owner);
             listener.onReady();
         } catch (IOException | RuntimeException | LinkageError failure) {
-            failCamera("Face model initialization failed", "暂时无法识别", failure);
+            failCamera("Face model initialization failed", "识别启动失败", failure);
         }
     }
 
@@ -140,7 +141,7 @@ final class CameraCaptureSession {
             detector.warmUp().addOnCompleteListener(analyzer, task -> {
                 try {
                     if (!task.isSuccessful()) {
-                        failCamera("Detector warm-up failed", "暂时无法识别", task.getException());
+                        failCamera("Detector warm-up failed", "识别启动失败", task.getException());
                     }
                     Log.i(TAG, "Detector warm-up elapsedMs="
                             + (SystemClock.elapsedRealtime() - warmUpAt));
@@ -149,7 +150,7 @@ final class CameraCaptureSession {
                 }
             });
         } catch (RuntimeException | LinkageError failure) {
-            try { failCamera("Detector initialization failed", "暂时无法识别", failure); }
+            try { failCamera("Detector initialization failed", "识别启动失败", failure); }
             finally { completeRead(); }
         }
     }
@@ -183,7 +184,7 @@ final class CameraCaptureSession {
                 }
                 Log.d(TAG, "Camera timestamp source=" + (realtime ? "realtime" : "estimated"));
             } catch (Exception failure) {
-                failCamera("Front camera unavailable", "无法打开相机", failure);
+                failCamera("Front camera unavailable", "相机启动失败", failure);
             }
         }, owner.getMainExecutor());
     }
@@ -217,6 +218,11 @@ final class CameraCaptureSession {
                     luma.getBuffer(), frame.getWidth(), frame.getHeight(), luma.getRowStride(),
                     luma.getPixelStride(), capturedAt)) {
                 main.post(this::assistLowLight);
+            }
+            if (CaptureLighting.isBlank(luma.getBuffer(), frame.getWidth(), frame.getHeight(),
+                    luma.getRowStride(), luma.getPixelStride())) {
+                reject("exposure");
+                return;
             }
             if (gate.isClosing()) return;
             long frameRotationGeneration = rotationGeneration;
@@ -261,6 +267,7 @@ final class CameraCaptureSession {
             if (gate.isClosing()) return;
             String rejection = invalidFrameReason(generation, capturedAt);
             if (rejection != null) {
+                detectionOrientation.breakContinuity();
                 verify(() -> listener.onRejectedFrame(rejection));
                 return;
             }
@@ -271,7 +278,7 @@ final class CameraCaptureSession {
             verify(() -> evaluate(sample, rotated, generation, capturedAt, detectedAt));
         } catch (RuntimeException failure) {
             Log.w(TAG, "Frame sampling failed", failure);
-            verify(() -> listener.onRejectedFrame("evaluation_error"));
+            reject("evaluation_error");
         } finally {
             complete(frame);
         }
@@ -292,7 +299,7 @@ final class CameraCaptureSession {
             Log.w(TAG, "Frame evaluation failed", failure);
             if (!gate.isClosing()) listener.onRejectedFrame("evaluation_error");
         } catch (LinkageError failure) {
-            failCamera("Face model inference failed", "暂时无法识别", failure);
+            failCamera("Face model inference failed", "识别中断", failure);
         } finally {
             totalEvaluationMs += SystemClock.elapsedRealtime() - detectedAt;
         }
@@ -312,6 +319,7 @@ final class CameraCaptureSession {
 
     private void reject(String reason) {
         // Rejected frames clear evidence in the same order as evaluated frames.
+        detectionOrientation.breakContinuity();
         verification.join();
         verify(() -> listener.onRejectedFrame(reason));
     }
@@ -342,41 +350,69 @@ final class CameraCaptureSession {
 
     private void assistLowLight() {
         if (gate.isClosing() || camera == null) return;
-        listener.onLowLight();
-        ExposureState exposure = camera.getCameraInfo().getExposureState();
-        if (!exposure.isExposureCompensationSupported()) return;
-        int target = Math.min(exposure.getExposureCompensationRange().getUpper(),
-                Math.round(.67f / exposure.getExposureCompensationStep().floatValue()));
-        ListenableFuture<Integer> applied = camera.getCameraControl().setExposureCompensationIndex(target);
-        applied.addListener(() -> {
-            try {
-                Log.i(TAG, "Low-light exposure applied index=" + applied.get());
-            } catch (Exception failure) {
-                if (!gate.isClosing()) Log.w(TAG, "Low-light exposure unavailable", failure);
-            }
-        }, owner.getMainExecutor());
+        try {
+            listener.onLowLight();
+        } catch (SecurityException | IllegalStateException unavailable) {
+            Log.w(TAG, "Optional screen light unavailable");
+        }
+        if (gate.isClosing() || camera == null) return;
+        try {
+            ExposureState exposure = camera.getCameraInfo().getExposureState();
+            if (!exposure.isExposureCompensationSupported()) return;
+            float step = exposure.getExposureCompensationStep().floatValue();
+            if (!Float.isFinite(step) || step <= 0) return;
+            int target = Math.min(exposure.getExposureCompensationRange().getUpper(), Math.round(.67f / step));
+            if (target <= 0 || !exposure.getExposureCompensationRange().contains(target)) return;
+            ListenableFuture<Integer> applied = camera.getCameraControl().setExposureCompensationIndex(target);
+            applied.addListener(() -> {
+                try {
+                    Log.i(TAG, "Low-light exposure applied index=" + applied.get());
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (Exception failure) {
+                    if (!gate.isClosing()) Log.w(TAG, "Low-light exposure unavailable");
+                }
+            }, owner.getMainExecutor());
+        } catch (RuntimeException unavailable) {
+            // CameraX can reject the request synchronously while the device disconnects.
+            if (!gate.isClosing()) Log.w(TAG, "Low-light exposure request unavailable");
+        }
     }
 
     /** Idempotent. The detector stays alive until its outstanding task closes its frame. */
     @MainThread
     void close() {
         gate.requestClose();
-        orientationListener.disable();
+        if (detached) return;
+        main.removeCallbacksAndMessages(null);
+        release("orientation sensor", orientationListener::disable);
         camera = null;
         if (analysis != null) {
-            analysis.clearAnalyzer();
-            provider.unbind(analysis);
+            release("analyzer", analysis::clearAnalyzer);
+            release("image analysis", () -> provider.unbind(analysis));
             analysis = null;
         }
         if (preview != null) {
-            provider.unbind(preview);
+            release("preview", () -> provider.unbind(preview));
             preview = null;
         }
+        provider = null;
+        detached = true;
         releaseIfIdle();
     }
 
+    private static void release(String resource, Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException unavailable) {
+            Log.w(TAG, "Cannot release " + resource + " (" + unavailable.getClass().getSimpleName() + ")");
+        }
+    }
+
     private void releaseIfIdle() {
-        if (!gate.claimResourceRelease()) return;
+        // Failure can close the gate on either worker before the main thread unbinds
+        // CameraX. Never shut down its executor while it can still deliver frames.
+        if (!detached || !gate.claimResourceRelease()) return;
         // Closing the native detector can block; queue it on the analysis lane even when
         // Activity failure/stop calls close() from the main thread with no frame in flight.
         analyzer.execute(this::releaseDetector);

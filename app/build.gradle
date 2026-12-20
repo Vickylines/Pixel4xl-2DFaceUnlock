@@ -2,6 +2,15 @@ plugins {
     id "com.android.application"
 }
 
+// SystemUI keeps the module classes it loaded even after a same-version APK replacement.
+// Stamp both sides with the same reproducible code ID, independent of paths and Git metadata.
+def moduleDigest = java.security.MessageDigest.getInstance("SHA-256")
+fileTree("src/main/java").matching { include "**/*.java" }.files.sort().each { source ->
+    moduleDigest.update(source.getText("UTF-8").replace("\r\n", "\n").getBytes("UTF-8"))
+    moduleDigest.update((byte) 0)
+}
+def moduleBuild = moduleDigest.digest().encodeHex().toString().substring(0, 16)
+
 android {
     namespace "com.yusd.pixel2dface"
     compileSdk 36
@@ -10,8 +19,9 @@ android {
         applicationId "com.yusd.pixel2dface"
         minSdk 29
         targetSdk 36
-        versionCode 65
-        versionName "0.13.35"
+        versionCode 66
+        versionName "0.14.0"
+        buildConfigField "String", "MODULE_BUILD", "\"$moduleBuild\""
         manifestPlaceholders = [isXposedModule: "true"]
         testInstrumentationRunner project.hasProperty("uiReview")
                 ? "com.yusd.pixel2dface.UiReviewInstrumentation"
@@ -34,6 +44,10 @@ android {
 
     testOptions {
         unitTests.includeAndroidResources = true
+        unitTests.all {
+            systemProperty "robolectric.dependency.repo.url",
+                    System.getProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+        }
     }
 
     // The standalone validator must not be discoverable as an LSPosed module.

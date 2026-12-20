@@ -19,10 +19,10 @@ final class HookRuntimeStore {
     private HookRuntimeStore() { }
 
     static boolean heartbeat(Context context, String compatibility) {
-        return heartbeat(context, compatibility, -1);
+        return heartbeat(context, compatibility, -1, "");
     }
 
-    static boolean heartbeat(Context context, String compatibility, int moduleVersion) {
+    static boolean heartbeat(Context context, String compatibility, int moduleVersion, String build) {
         if (compatibility != null
                 && compatibility.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
                 > MAX_COMPATIBILITY_BYTES) return false;
@@ -42,28 +42,47 @@ final class HookRuntimeStore {
             }
             if (moduleVersion >= 0) {
                 AtomicStoreFiles.writeText(new File(directory, VERSION_FILE),
-                        bootCount(context) + ":" + moduleVersion, 64);
+                        bootCount(context) + ":" + moduleVersion + ":" + build, 64);
             }
             return true;
         });
     }
 
-    /** APK replacement does not replace classes already loaded by the SystemUI process. */
-    static int moduleVersion(Context context) {
-        return AtomicStoreFiles.locked(context, 0, directory -> {
+    /** A legacy report proves a connection but cannot identify code from a same-version rebuild. */
+    static final class RuntimeVersion {
+        static final RuntimeVersion UNKNOWN = new RuntimeVersion(0, "");
+        final int code;
+        private final String build;
+
+        RuntimeVersion(int code, String build) {
+            this.code = code;
+            this.build = build;
+        }
+
+        boolean matchesInstalled() {
+            return code == BuildConfig.VERSION_CODE && BuildConfig.MODULE_BUILD.equals(build);
+        }
+    }
+
+    static RuntimeVersion runtimeVersion(Context context) {
+        return AtomicStoreFiles.locked(context, RuntimeVersion.UNKNOWN, directory -> {
             String record = AtomicStoreFiles.readText(new File(directory, VERSION_FILE), 64);
-            if (record == null) return 0; // Versions before 0.11.1 did not report their runtime.
+            if (record == null) return RuntimeVersion.UNKNOWN;
             String[] fields = record.split(":", -1);
-            if (fields.length != 2) return 0;
+            if (fields.length != 2 && fields.length != 3) return RuntimeVersion.UNKNOWN;
             try {
                 int boot = bootCount(context);
-                return boot >= 0 && Integer.parseInt(fields[0]) == boot
-                        ? Math.max(0, Integer.parseInt(fields[1])) : 0;
+                int code = Integer.parseInt(fields[1]);
+                if (boot < 0 || Integer.parseInt(fields[0]) != boot || code < 1)
+                    return RuntimeVersion.UNKNOWN;
+                return new RuntimeVersion(code, fields.length == 3 ? fields[2] : "");
             } catch (NumberFormatException invalidRecord) {
-                return 0;
+                return RuntimeVersion.UNKNOWN;
             }
         });
     }
+
+    static int moduleVersion(Context context) { return runtimeVersion(context).code; }
 
     static long heartbeat(Context context) {
         return AtomicStoreFiles.locked(context, 0L, directory -> {

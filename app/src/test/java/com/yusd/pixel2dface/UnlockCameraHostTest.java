@@ -4,7 +4,10 @@ import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Handler;
 import android.os.Looper;
 import android.view.WindowManager;
 import org.junit.After;
@@ -21,13 +24,13 @@ import org.robolectric.annotation.Config;
 @Config(sdk = {29, 35})
 public final class UnlockCameraHostTest {
     private static final String TOKEN = "host-power-regression-token-000001";
-    private ActivityController<Activity> controller;
-    private Activity activity;
+    private ActivityController<HostActivity> controller;
+    private HostActivity activity;
     private UnlockCameraHost host;
     private int cancellations;
 
     @Before public void createHost() {
-        controller = Robolectric.buildActivity(Activity.class).setup();
+        controller = Robolectric.buildActivity(HostActivity.class).setup();
         activity = controller.get();
         host = new UnlockCameraHost(activity, TOKEN, () -> {
             cancellations++;
@@ -85,6 +88,70 @@ public final class UnlockCameraHostTest {
         signal(new Intent(Intent.ACTION_SCREEN_OFF));
         assertEquals(1, cancellations);
         assertFalse(shadowOf(activity).getShowWhenLocked());
+    }
+
+    @Test public void rejectedSecondListenerReleasesTheFirstAndCancelsCapture() {
+        activity.rejectCancel = true;
+        host.prepareWindow();
+        host.attach();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1, cancellations);
+        assertEquals(1, activity.unregisterCalls);
+        assertEquals(1, activity.finishedSignals);
+        assertTrue(activity.isFinishing());
+        assertFalse(shadowOf(activity).getShowWhenLocked());
+        assertNoWakeRequest();
+    }
+
+    @Test public void alreadyDetachedListenerDoesNotPreventClosingTheOtherOne() {
+        host.prepareWindow();
+        activity.alreadyRemoved = true;
+        host.close();
+        host.close();
+        assertEquals(2, activity.unregisterCalls);
+        assertEquals(1, activity.finishedSignals);
+        assertFalse(shadowOf(activity).getShowWhenLocked());
+        signal(new Intent(Constants.ACTION_CANCEL_CAPTURE)
+                .putExtra(Constants.EXTRA_SESSION_TOKEN, TOKEN));
+        assertEquals(0, cancellations);
+    }
+
+    @Test public void policyDeniedFinishSignalDoesNotCrashOrKeepTheWindow() {
+        host.prepareWindow();
+        activity.rejectSignal = true;
+        host.close();
+        host.close();
+        assertEquals(2, activity.unregisterCalls);
+        assertEquals(1, activity.finishedSignals);
+        assertFalse(shadowOf(activity).getShowWhenLocked());
+        assertNoWakeRequest();
+    }
+
+    public static final class HostActivity extends Activity {
+        boolean rejectCancel, alreadyRemoved, rejectSignal;
+        int unregisterCalls, finishedSignals;
+
+        @Override public Intent registerReceiver(BroadcastReceiver listener, IntentFilter filter,
+                String permission, Handler handler, int flags) {
+            if (rejectCancel && filter.hasAction(Constants.ACTION_CANCEL_CAPTURE))
+                throw new SecurityException("listener not available");
+            return super.registerReceiver(listener, filter, permission, handler, flags);
+        }
+
+        @Override public void unregisterReceiver(BroadcastReceiver receiver) {
+            unregisterCalls++;
+            super.unregisterReceiver(receiver);
+            if (alreadyRemoved && unregisterCalls == 1)
+                throw new IllegalArgumentException("listener already gone");
+        }
+
+        @Override public void sendBroadcast(Intent intent) {
+            if (Constants.ACTION_CAMERA_HOST_FINISHED.equals(intent.getAction())) {
+                finishedSignals++;
+                if (rejectSignal) throw new SecurityException("policy denied");
+            }
+            super.sendBroadcast(intent);
+        }
     }
 
     private void assertNoWakeRequest() {

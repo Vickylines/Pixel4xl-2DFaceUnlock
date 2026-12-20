@@ -111,6 +111,12 @@ public final class StorageInstrumentation extends Instrumentation {
         check(discoverable == !validation, "validator has no legacy module discovery metadata");
         boolean entry = java.util.Arrays.asList(target.getAssets().list("")).contains("xposed_init");
         check(entry == !validation, "validator has no Xposed entry asset");
+        ProviderInfo config = target.getPackageManager().resolveContentProvider(
+                target.getPackageName() + ".config", 0);
+        check(config != null && config.exported && !config.grantUriPermissions
+                && "android.permission.STATUS_BAR_SERVICE".equals(config.readPermission)
+                && "android.permission.STATUS_BAR_SERVICE".equals(config.writePermission),
+                "configuration requires the same system permission as the capture host");
     }
 
     private Context isolatedContext() {

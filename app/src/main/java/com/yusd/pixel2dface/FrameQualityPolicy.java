@@ -22,7 +22,7 @@ final class FrameQualityPolicy {
         TOO_DARK("调亮屏幕"), TOO_BRIGHT("避开强光"), LOW_CONTRAST("补一点光"),
         BLURRED("拿稳手机"), INVALID_SIGNALS("拿稳手机"), INVALID_DESCRIPTOR("正对屏幕"),
         STALE_SESSION("识别已结束"), STALE_FRAME("拿稳手机"), INVALID_TIME("拿稳手机"),
-        IDENTITY_MISMATCH("未匹配，请正对屏幕");
+        IDENTITY_MISMATCH("请正对屏幕");
 
         final String message;
         Reason(String message) { this.message = message; }

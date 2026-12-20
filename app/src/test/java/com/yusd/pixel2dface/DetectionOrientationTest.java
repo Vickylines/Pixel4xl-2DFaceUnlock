@@ -4,6 +4,18 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public final class DetectionOrientationTest {
+    @Test public void blankExposureKeepsCurrentDirectionButBreaksCrossTurnContinuity() {
+        DetectionOrientation orientation = new DetectionOrientation();
+        orientation.rotationFor(270);
+        orientation.breakContinuity();
+        assertEquals(270, orientation.rotationFor(270));
+        orientation.observe(1, 90);
+        assertEquals(0, orientation.rotationFor(270));
+        orientation.observe(1, 5);
+        orientation.breakContinuity();
+        assertEquals(0, orientation.rotationFor(270));
+        assertEquals(90, orientation.rotationFor(90));
+    }
     @Test public void searchesAllDirectionsAndKeepsTheDetectedFaceDirection() {
         DetectionOrientation orientation = new DetectionOrientation();
         for (int expected : new int[]{270, 0, 90, 180}) {

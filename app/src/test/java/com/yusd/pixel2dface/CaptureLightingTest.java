@@ -10,10 +10,45 @@ public final class CaptureLightingTest {
         ByteBuffer pixels = pixels(20);
         assertFalse(lighting.needsLight(pixels, 64, 64, 64, 1, 1000));
         assertFalse(lighting.needsLight(pixels, 64, 64, 64, 1, 1349));
-        assertFalse(lighting.needsLight(pixels, 64, 64, 64, 1, 1350));
-        assertTrue(lighting.needsLight(pixels, 64, 64, 64, 1, 1450));
+        assertTrue(lighting.needsLight(pixels, 64, 64, 64, 1, 1350));
+        assertFalse(lighting.needsLight(pixels, 64, 64, 64, 1, 1450));
         assertFalse(lighting.needsLight(pixels, 64, 64, 64, 1, 1550));
         assertEquals(0, pixels.position());
+    }
+
+    @Test public void darkReadingBeforeAStallCannotTriggerLightAlone() {
+        CaptureLighting lighting = new CaptureLighting();
+        ByteBuffer pixels = pixels(20);
+        for (long time : new long[]{0, 223, 550, 550}) {
+            assertFalse(lighting.needsLight(pixels, 64, 64, 64, 1, time));
+        }
+        assertTrue(lighting.needsLight(pixels, 64, 64, 64, 1, 598));
+    }
+
+    @Test public void blankExposureChecksEveryPixelWithoutConsumingThePlaneOrItsPadding() {
+        ByteBuffer pixels = ByteBuffer.allocateDirect(87);
+        for (int row = 0; row < 4; row++) {
+            for (int col = 0; col < 8; col++) pixels.put(5 + row * 22 + col * 2, (byte) 235);
+        }
+        pixels.position(5).limit(86);
+        assertTrue(CaptureLighting.isBlank(pixels, 8, 4, 22, 2));
+        pixels.put(85, (byte) 245);
+        assertTrue(CaptureLighting.isBlank(pixels, 8, 4, 22, 2));
+        pixels.put(85, (byte) 246);
+        assertFalse(CaptureLighting.isBlank(pixels, 8, 4, 22, 2));
+        assertEquals(5, pixels.position());
+        assertEquals(86, pixels.limit());
+        pixels.limit(85);
+        assertThrows(IllegalArgumentException.class,
+                () -> CaptureLighting.isBlank(pixels, 8, 4, 22, 2));
+    }
+
+    @Test public void normalShadowsStillReachTheFaceDetector() {
+        ByteBuffer dark = pixels(16);
+        assertTrue(CaptureLighting.isBlank(dark, 64, 64, 64, 1));
+        dark.put(4095, (byte) 28);
+        assertFalse(CaptureLighting.isBlank(dark, 64, 64, 64, 1));
+        assertTrue(CaptureLighting.isBlank(pixels(255), 64, 64, 64, 1));
     }
 
     @Test public void brightFramesBreakDarknessAndVisibleFaceDoesNotNeedLight() {

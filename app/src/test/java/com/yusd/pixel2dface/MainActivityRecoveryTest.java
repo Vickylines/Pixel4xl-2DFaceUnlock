@@ -83,6 +83,27 @@ public final class MainActivityRecoveryTest {
         }
     }
 
+    @Test public void unavailableStorageOffersReloadWithoutPromptingForDeletion() throws Exception {
+        File locked = new File(store.getParentFile(), "face2d.store.lock");
+        Files.createDirectory(locked.toPath());
+        try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            drainStore();
+            Button primary = ReflectionHelpers.getField(activity, "primaryButton");
+            Button delete = ReflectionHelpers.getField(activity, "deleteButton");
+            Button choose = ReflectionHelpers.getField(activity, "animationStyleButton");
+            assertEquals("重新加载", primary.getText().toString());
+            assertFalse(delete.isEnabled());
+            assertFalse(choose.isEnabled());
+            Files.delete(locked.toPath());
+            primary.performClick();
+            drainStore();
+            assertEquals("删除面容", primary.getText().toString());
+            assertArrayEquals(corrupt, Files.readAllBytes(store.toPath()));
+            assertNull(shadowOf(activity).getNextStartedActivityForResult());
+        }
+    }
+
     private static AlertDialog repairDialog(MainActivity activity) {
         Button primary = ReflectionHelpers.getField(activity, "primaryButton");
         assertTrue(primary.performClick());

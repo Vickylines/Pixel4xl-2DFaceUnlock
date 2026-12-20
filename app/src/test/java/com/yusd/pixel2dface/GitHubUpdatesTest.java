@@ -114,6 +114,20 @@ public final class GitHubUpdatesTest {
         }
     }
 
+    @Test public void cancelledBetweenApiAndFallbackNeverReconnects() throws Exception {
+        GitHubUpdates.RequestHandle handle = new GitHubUpdates.RequestHandle();
+        handle.markCancelled();
+        handle.disconnect();
+        java.net.HttpURLConnection connection =
+                (java.net.HttpURLConnection) new java.net.URL("http://127.0.0.1/").openConnection();
+        try {
+            assertThrows(java.io.InterruptedIOException.class, () -> handle.attach(connection));
+        } finally {
+            handle.detach(connection);
+            connection.disconnect();
+        }
+    }
+
     @Test public void checkAbortsPromptlyWhenRequestHandleIsDisconnected() throws Exception {
         CountDownLatch accepted = new CountDownLatch(1);
         CountDownLatch releaseServer = new CountDownLatch(1);

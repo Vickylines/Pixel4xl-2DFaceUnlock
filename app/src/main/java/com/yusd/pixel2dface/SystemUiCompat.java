@@ -45,8 +45,7 @@ final class SystemUiCompat {
     }
 
     static boolean isSupportedAndroidVersion() {
-        // minSdk 29 already prevents installation below Android 10.
-        return Build.VERSION.SDK_INT >= 29 && Build.VERSION.SDK_INT <= MAX_SUPPORTED_SDK;
+        return Build.VERSION.SDK_INT <= MAX_SUPPORTED_SDK;
     }
 
     static String platformLabel() {

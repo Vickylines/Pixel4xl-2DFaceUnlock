@@ -6,20 +6,23 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 
 /** The lock stays closed as it shakes, gets smaller and makes room for the swipe hint. */
 final class FocusFailure {
-    static final String SWIPE_HINT = "向上扫继续识别";
-    static final String PASSCODE_HINT = "请使用密码";
+    static final String SWIPE_HINT = "上滑重试";
+    static final String PASSCODE_HINT = "输入密码";
+    static final float COMPACT_SCALE = .56f;
+    static final int RETRY_READY_MS = 650;
     static final int HINT_HOLD_MS = 5200;
-    private static final float HALF_WIDTH = 11.6f;
+    private static final float HALF_WIDTH = LockGlyph.HALF_WIDTH;
     private static final float GAP = 5.5f;
-    private final Path lock = new Path();
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    // The view is 176 units wide. Leave room for the swipe stretch and keyline.
+    private static final float MAX_PILL = 170f;
+    private static final float INSETS = 26f + 2 * HALF_WIDTH * COMPACT_SCALE + GAP;
+    private static final float MAX_LABEL = MAX_PILL - INSETS;
+    private final LockGlyph lock = new LockGlyph();
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final LinearGradient revealEdge = new LinearGradient(0, 0, 1, 0,
             Color.WHITE, 0x00ffffff, Shader.TileMode.CLAMP);
@@ -28,39 +31,11 @@ final class FocusFailure {
     private final float retryWidth, passcodeWidth, baseline;
 
     FocusFailure(float fontScale) {
-        // One silhouette with an open counter; overlapping a separate shackle and body
-        // would leave a seam during the transition from the scanning symbol.
-        lock.setFillType(Path.FillType.EVEN_ODD);
-        lock.moveTo(-8.25f, -2.7f);
-        lock.lineTo(-8.25f, -7.05f);
-        lock.cubicTo(-8.25f, -12.45f, -4.95f, -15.65f, 0, -15.65f);
-        lock.cubicTo(4.95f, -15.65f, 8.25f, -12.45f, 8.25f, -7.05f);
-        lock.lineTo(8.25f, -2.7f);
-        lock.lineTo(8.65f, -2.7f);
-        lock.quadTo(HALF_WIDTH, -2.7f, HALF_WIDTH, .38f);
-        lock.lineTo(HALF_WIDTH, 12.2f);
-        lock.quadTo(HALF_WIDTH, 15.25f, 8.55f, 15.25f);
-        lock.lineTo(-8.55f, 15.25f);
-        lock.quadTo(-HALF_WIDTH, 15.25f, -HALF_WIDTH, 12.2f);
-        lock.lineTo(-HALF_WIDTH, .38f);
-        lock.quadTo(-HALF_WIDTH, -2.7f, -8.65f, -2.7f);
-        lock.close();
-        lock.moveTo(-5.1f, -2.7f);
-        lock.lineTo(-5.1f, -7.1f);
-        lock.cubicTo(-5.1f, -10.55f, -3.05f, -12.55f, 0, -12.55f);
-        lock.cubicTo(3.05f, -12.55f, 5.1f, -10.55f, 5.1f, -7.1f);
-        lock.lineTo(5.1f, -2.7f);
-        lock.close();
-        fill.setColor(Color.WHITE);
-        edge.setColor(0xff10151c);
-        edge.setStyle(Paint.Style.STROKE);
-        edge.setStrokeJoin(Paint.Join.ROUND);
-        edge.setStrokeWidth(.95f);
-
         text.setTypeface(Typeface.create(Typeface.DEFAULT, 500, false));
-        text.setTextSize(14.5f * fontScale);
-        float desired = text.measureText(SWIPE_HINT);
-        if (desired > 130) text.setTextSize(text.getTextSize() * 130 / desired);
+        // Keep the caption inside the 42-unit shell even at the largest system text size.
+        text.setTextSize(Math.min(24f, 17f * fontScale));
+        float desired = Math.max(text.measureText(SWIPE_HINT), text.measureText(PASSCODE_HINT));
+        if (desired > MAX_LABEL) text.setTextSize(text.getTextSize() * MAX_LABEL / desired);
         retryWidth = text.measureText(SWIPE_HINT);
         passcodeWidth = text.measureText(PASSCODE_HINT);
         Paint.FontMetrics metrics = text.getFontMetrics();
@@ -71,24 +46,20 @@ final class FocusFailure {
     }
 
     float pillWidth(boolean retry) {
-        return 28f + 2 * HALF_WIDTH * .56f + GAP + (retry ? retryWidth : passcodeWidth);
+        // Android can round each glyph advance separately at larger font scales.
+        return Math.min(MAX_PILL, INSETS + (retry ? retryWidth : passcodeWidth));
     }
 
-    void draw(Canvas canvas, float elapsed, boolean retry, float unfold) {
+    void draw(Canvas canvas, float elapsed, boolean retry, float unfold, boolean compact) {
         String hint = retry ? SWIPE_HINT : PASSCODE_HINT;
         float labelWidth = retry ? retryWidth : passcodeWidth;
-        float opacity = FocusMotion.ease(20, 125, elapsed);
-        if (opacity == 0) return;
         float travel = FocusMotion.hintTravel(elapsed) * unfold;
-        float scale = FocusMotion.lockScale(elapsed);
-        float x = FocusMotion.lockOffset(elapsed) - .5f * (labelWidth + GAP) * travel;
+        float scale = compact ? COMPACT_SCALE : FocusMotion.lockScale(elapsed);
+        float x = -.5f * (labelWidth + GAP) * travel;
         int saved = canvas.save();
         canvas.translate(x, 0);
         canvas.scale(scale, scale);
-        edge.setAlpha(Math.round(99 * opacity));
-        fill.setAlpha(Math.round(255 * opacity));
-        canvas.drawPath(lock, edge);
-        canvas.drawPath(lock, fill);
+        lock.draw(canvas, 1, Color.WHITE, 1);
         canvas.restoreToCount(saved);
 
         float reveal = FocusMotion.ease(.17f, 1, travel);

@@ -8,6 +8,13 @@ final class DetectionOrientation {
     private int missingFrames;
     private int triedDirections;
 
+    void breakContinuity() {
+        // A lost frame says nothing about face direction. Keep searching from
+        // here, but never transfer an old face offset across a phone turn.
+        faceDirectionFound = false;
+        missingFrames = 0;
+    }
+
     int rotationFor(int cameraRotation) {
         if (sensorRotation != cameraRotation) {
             // When the phone turns, the last visible face usually keeps its angle to gravity.

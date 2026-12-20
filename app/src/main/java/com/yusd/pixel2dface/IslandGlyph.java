@@ -1,199 +1,151 @@
 package com.yusd.pixel2dface;
 
-import static com.yusd.pixel2dface.FocusMotion.clamp;
 import static com.yusd.pixel2dface.FocusMotion.ease;
-import static com.yusd.pixel2dface.FocusRibbon.blend;
-import static com.yusd.pixel2dface.FocusRibbon.mix;
+import static com.yusd.pixel2dface.IslandMotion.sample;
 
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RadialGradient;
-import android.graphics.Shader;
+import android.graphics.PathMeasure;
 
-/** Silver face, rotating luminous arcs, and the green confirmation inside the expanding island. */
+/** Draw in the shell's design coordinates. All marks share the moving optical centre. */
 final class IslandGlyph {
-    private static final float RADIUS = 21.6f;
-    private static final int GREEN = 0xff38f768;
-    private static final int SILVER = 0xffb8bbc1;
-    private static final int STEPS = 56;
-    private static final int MERIDIANS = 6;
-
-    private final float[] cosine = new float[STEPS + 1];
-    private final float[] sine = new float[STEPS + 1];
-    private final float[] axisX = new float[MERIDIANS];
-    private final float[] axisZ = new float[MERIDIANS];
+    static final int SILVER = 0xff999999;
+    static final int GREEN = 0xff34fd61;
+    private static final float[] REVEAL = {0,5,16,32,52,71,88,102,114,124,133,140,146,150,152,153};
+    private static final float[] MAGNIFY = {.62f,.69f,.76f,.82f,.87f,.91f,.945f,.965f,.985f,1,1.01f,1.015f,1.015f,1.01f,1};
+    private static final float[] IN_Y = {10,6,1,-2,-3,-4,-4,-3,-2,-1,0,0,1,1,2};
+    private static final float[] DISMISS = {1,.986f,.945f,.884f,.823f,.76f,.705f,.67f};
+    private static final float[] OUT_Y = {2,2,3,6,10,14,17,18};
+    private static final float[] FADE = {1,.975f,.896f,.77f,.585f,.358f,.112f,0};
+    // Distance along the stroke. Ease into the corner, then accelerate up the long arm.
+    private static final float[] SIGN = {0,.064f,.215f,.325f,.442f,.657f,.846f,.956f,.995f,1};
+    private final Path check = new Path();
+    private final PathMeasure measure = new PathMeasure();
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path line = new Path();
-    private final Path far = new Path();
-    private final Path near = new Path();
-    private final Path farArcs = new Path();
-    private final Path nearArcs = new Path();
-    private Path previousSide;
-    private float turnCos, turnSin, lastX, lastY, lastDepth;
+    private final Path path = new Path();
+    private final LockGlyph lockGlyph = new LockGlyph();
+    private final IslandScan scan = new IslandScan();
+    private final IslandOrbit orbit = new IslandOrbit();
+    private final IslandLens lens = new IslandLens();
 
     IslandGlyph() {
-        for (int i = 0; i <= STEPS; i++) {
-            double angle = 2 * Math.PI * i / STEPS;
-            cosine[i] = (float) Math.cos(angle);
-            sine[i] = (float) Math.sin(angle);
-        }
-        for (int i = 0; i < MERIDIANS; i++) {
-            double angle = Math.PI * i / MERIDIANS + .27;
-            axisX[i] = (float) Math.cos(angle);
-            axisZ[i] = (float) Math.sin(angle);
-        }
+        check.moveTo(-41,-1.5f);
+        check.lineTo(-14,26);
+        check.quadTo(-10,30,-6.5f,26);
+        check.lineTo(42,-30);
+        measure.setPath(check,false);
         ink.setStyle(Paint.Style.STROKE);
         ink.setStrokeCap(Paint.Cap.ROUND);
         ink.setStrokeJoin(Paint.Join.ROUND);
-        glass.setShader(new RadialGradient(0, 0, RADIUS,
-                new int[]{0x0528d348, 0x1024dc48, 0x302bc94b, 0x0025c646},
-                new float[]{0, .65f, .91f, 1}, Shader.TileMode.CLAMP));
     }
 
-    void draw(Canvas canvas, float phase, boolean success, float elapsed, float duration, float collapse) {
-        float turn = IslandMotion.turn(phase, success ? elapsed : 0);
-        float restored = success ? ease(0, IslandMotion.RESTORE_MS, elapsed) : 0;
-        float fold = FocusMotion.fold(turn);
-        float reset = IslandMotion.reset(phase) * (1 - restored);
-        float writingAge = success ? IslandMotion.writingAge(elapsed, duration) : 0;
-        float featuresGone = ease(0, 125, writingAge);
-        float round = mix(ease(.69f, .996f, turn) * (1 - reset), 1, featuresGone);
-        int color = blend(SILVER, GREEN, Math.max(round, ease(.02f, .18f, turn) * (1 - reset)));
-        drawFace(canvas, round, fold, featuresGone, writingAge, color, collapse);
-        if (fold > 0) drawGlobe(canvas, turn, fold);
-    }
-
-    private void drawFace(Canvas canvas, float round, float fold, float featuresGone,
-            float writingAge, int color, float collapse) {
-        float opacity = 1 - ease(.035f, .72f, fold);
-        if (opacity <= 0) return;
-        float rimWidth = mix(2.15f, 2.55f, round);
-        stroke(color, mix(rimWidth, 3.65f, collapse), opacity);
-        if (round >= 1) {
-            canvas.drawCircle(0, 0, RADIUS, ink);
+    void draw(Canvas canvas, float shell, float surfaceFrame, float age, boolean motion, float lock, float lockScale, boolean retry) {
+        float frame = IslandMotion.glyphFrame(age, shell, motion, retry);
+        if ((frame <= 42 && lock == 0) || frame >= IslandMotion.CLOSE+FADE.length-1) return;
+        scan.pose(age,frame,motion,lock);
+        boolean spinning = frame > IslandMotion.WAIT && motion;
+        float gather = spinning ? ease(0,.56f,lock) : 0;
+        float closed = spinning ? ease(.56f,1,lock) : ease(.23f,1,lock);
+        float reveal = sample(REVEAL, frame-42) / 153;
+        float fade = sample(FADE, frame-102);
+        float size = sample(MAGNIFY, frame-44) * sample(DISMISS, frame-102);
+        size *= 1 - .043f*ease(59,62,frame)*(1-ease(63,66,frame));
+        float offset = frame < 102 ? sample(IN_Y, frame-44) : sample(OUT_Y, frame-102);
+        size = FocusRibbon.mix(size,lockScale,closed);
+        canvas.translate(0,offset*(1-Math.max(gather,closed)));
+        canvas.scale(size,size);
+        if (closed > 0) reveal = FocusRibbon.mix(reveal,1,closed);
+        boolean mesh = (scan.active() || frame > 62) && frame < 90;
+        float sigma = motion ? IslandLens.sigma(frame,surfaceFrame,size,lock,retry) : 0;
+        Canvas dst = lens.begin(canvas,sigma,mesh);
+        if (closed > 0) {
+            int saved = dst.save();
+            dst.scale(1/IslandSurface.UNIT,1/IslandSurface.UNIT);
+            if (spinning) lockGlyph.fromCircle(dst,closed,Color.WHITE);
+            else lockGlyph.draw(dst,closed,FocusRibbon.blend(SILVER,Color.WHITE,closed),reveal);
+            dst.restoreToCount(saved);
+        } else if (frame <= 62 && !scan.active()) {
+            stroke(SILVER,10.5f,reveal);
+            for (int q = 0; q < 4; q++) {
+                int save = dst.save();
+                dst.rotate(q * 90);
+                path.rewind();
+                path.moveTo(-84.6f,-38);
+                path.lineTo(-84.6f,-47);
+                path.cubicTo(-84.6f,-69,-69.2f,-85.5f,-47,-85.5f);
+                path.lineTo(-39,-85.5f);
+                dst.drawPath(path,ink);
+                dst.restoreToCount(save);
+            }
+        } else if (frame < 90) {
+            orbit.draw(dst,frame,age,shell,scan,reveal,gather);
         } else {
-            float radius = mix(8.3f, RADIUS, round);
-            float gap = 8 * (1 - round);
-            line.rewind();
-            line.moveTo(-gap, -RADIUS);
-            line.lineTo(-RADIUS + radius, -RADIUS);
-            line.arcTo(-RADIUS, -RADIUS, -RADIUS + 2 * radius, -RADIUS + 2 * radius, -90, -90, false);
-            line.lineTo(-RADIUS, -gap);
-            int saved = canvas.save();
-            for (int quarter = 0; quarter < 4; quarter++) {
-                canvas.drawPath(line, ink);
-                canvas.rotate(90);
-            }
-            canvas.restoreToCount(saved);
+            stroke(GREEN,11.7f,fade);
+            dst.drawCircle(0,0,86,ink);
         }
 
-        // The contour can already be visible while the last arc is still crossing the face.
-        float detail = 1 - ease(.015f, .28f, fold);
-        if (detail <= 0) return;
-        if (featuresGone < 1) {
-            stroke(color, 2.1f, detail * (1 - featuresGone));
-            canvas.drawLine(-7, -7, -7, -3.5f, ink);
-            canvas.drawLine(7, -7, 7, -3.5f, ink);
-            line.rewind();
-            line.moveTo(.8f, -5.4f);
-            line.lineTo(.8f, 1.3f);
-            line.quadTo(.8f, 3.7f, -2.2f, 3.7f);
-            canvas.drawPath(line, ink);
-        }
-        float gather = ease(0, 175, writingAge);
-        float upstroke = ease(110, IslandMotion.WRITE_END_MS, writingAge);
-        float markWidth = mix(2.1f, 2.9f, gather);
-        stroke(color, mix(markWidth, 4.6f, collapse), detail);
-        ResultGlyphs.traceSmileIntoCheck(line, 1.18f, gather, upstroke);
-        canvas.drawPath(line, ink);
-    }
-
-    private void drawGlobe(Canvas canvas, float turn, float strength) {
-        double angle = turn * 2 * Math.PI;
-        turnCos = (float) Math.cos(angle);
-        turnSin = (float) Math.sin(angle);
-        float mesh = ease(.23f, .60f, turn) * (1 - ease(.70f, .96f, turn));
-        float arcLight = ease(.065f, .94f, strength) * (1 - .46f * mesh);
-        near.rewind();
-        far.rewind();
-        nearArcs.rewind();
-        farArcs.rewind();
-        glass.setAlpha(Math.round(255 * mesh * strength));
-        canvas.drawCircle(0, 0, RADIUS, glass);
-
-        // Two open bands wind on different planes. Each crosses the other on its way behind the face.
-        for (int band = 0; band < 2; band++) {
-            float tilt = band == 0 ? .68f : -.68f;
-            float x = axisX[band * 3], z = axisZ[band * 3];
-            for (int i = 0; i <= STEPS - 7; i++) {
-                int sample = (i + band * STEPS / 2) % STEPS;
-                float u = cosine[sample], v = sine[sample];
-                project(x * u - z * tilt * v, .7332f * v, z * u + x * tilt * v,
-                        i == 0, nearArcs, farArcs);
-            }
-        }
-        if (mesh > 0) {
-            for (int m = 0; m < MERIDIANS; m++) {
-                for (int i = 0; i <= STEPS; i++) {
-                    project(cosine[i] * axisX[m], sine[i], cosine[i] * axisZ[m],
-                            i == 0, near, far);
+        if (frame < 68) {
+            float turn = ease(62,67.7f,frame);
+            int save = dst.save();
+            scan.aim(dst);
+            float retreat = ease(.03f,.58f,lock);
+            dst.scale(1 - .26f*retreat,1 - .26f*retreat);
+            dst.translate(-1.6f + 34*turn, -1);
+            dst.scale(1 - .48f*turn, 1 - .04f*turn);
+            float exposure = ease(62.7f,65.5f,frame)*(1-ease(65.5f,68,frame));
+            float light = reveal*(1-retreat)*(1-turn*turn)*(1-.23f*turn);
+            int color = FocusRibbon.blend(scan.faceColor(),GREEN,turn*turn);
+            if (exposure > 0) {
+                // Sample a short, continuous horizontal shutter across the moving features.
+                int trail = dst.save();
+                dst.translate(-14*exposure,0);
+                for (int i = 1; i <= 7; i++) {
+                    face(dst,color,light*exposure*i*.023f);
+                    dst.translate(2*exposure,0);
                 }
+                dst.restoreToCount(trail);
             }
-            for (int band = -2; band <= 2; band++) {
-                float h = band * .32f;
-                float r = (float) Math.sqrt(1 - h * h);
-                for (int i = 0; i <= STEPS; i++) {
-                    project(r * cosine[i], h, r * sine[i], i == 0, near, far);
-                }
+            face(dst,color,light*(1-.35f*exposure));
+            dst.restoreToCount(save);
+        } else if (frame > 82 && lock == 0) {
+            // Sign only after a confirmed result. The rim and the ink share one
+            // optical layer, so they leave with identical focus, scale and opacity.
+            float amount = sample(SIGN,frame-82);
+            float pressure = ease(0,.072f,amount);
+            stroke(GREEN,13.6f*pressure,fade*pressure);
+            if (amount >= 1) {
+                dst.drawPath(check,ink);
+            } else if (pressure > 0) {
+                path.rewind();
+                if (measure.getSegment(0,measure.getLength()*amount,path,true))
+                    dst.drawPath(path,ink);
             }
-            drawStroke(canvas, far, 0xff42985a, .63f, .43f * mesh * strength);
         }
-        drawStroke(canvas, farArcs, 0xff23ae4f, 1.65f, .64f * arcLight);
-        drawStroke(canvas, near, 0xff56ed78, .80f, .76f * mesh * strength);
-        stroke(GREEN, mix(.82f, 1.65f, mesh), .81f * mesh * strength);
-        canvas.drawCircle(0, 0, RADIUS, ink);
-        // Keep the feather local to the lit edges, so the center and the black island stay clear.
-        drawStroke(canvas, nearArcs, GREEN, 4.7f, .10f * arcLight);
-        drawStroke(canvas, nearArcs, GREEN, 2.75f, .74f * arcLight);
-        drawStroke(canvas, nearArcs, 0xffabffae, 1.28f, .97f * arcLight);
+        lens.end(canvas,dst);
     }
 
-    private void project(float x, float y, float z, boolean first, Path front, Path back) {
-        float px = x * turnCos + z * turnSin;
-        float pz = z * turnCos - x * turnSin;
-        float py = y * .95f - pz * .312f;
-        float depth = y * .312f + pz * .95f;
-        float drawX = RADIUS * (px * .978f - py * .208f);
-        float drawY = RADIUS * (px * .208f + py * .978f);
-        Path side = depth < 0 ? back : front;
-        if (first) {
-            side.moveTo(drawX, drawY);
-        } else {
-            if (side != previousSide) {
-                float crossing = lastDepth / (lastDepth - depth);
-                float edgeX = mix(lastX, drawX, crossing), edgeY = mix(lastY, drawY, crossing);
-                previousSide.lineTo(edgeX, edgeY);
-                side.moveTo(edgeX, edgeY);
-            }
-            side.lineTo(drawX, drawY);
-        }
-        previousSide = side;
-        lastX = drawX;
-        lastY = drawY;
-        lastDepth = depth;
+    private void face(Canvas canvas, int color, float light) {
+        stroke(color,12.7f,light);
+        canvas.drawLine(-34,-25,-34,-13,ink);
+        canvas.drawLine(34,-25,34,-13,ink);
+        stroke(color,8.8f,light);
+        path.rewind();
+        path.moveTo(3,-26);
+        path.lineTo(3,4);
+        path.cubicTo(3,10,0,12,-5,12);
+        path.lineTo(-9,12);
+        canvas.drawPath(path,ink);
+        path.rewind();
+        path.moveTo(-27,29);
+        path.cubicTo(-13,44.5f,13,44.5f,27,29);
+        canvas.drawPath(path,ink);
     }
 
-    private void drawStroke(Canvas canvas, Path path, int color, float width, float opacity) {
-        if (opacity <= 0) return;
-        stroke(color, width, opacity);
-        canvas.drawPath(path, ink);
-    }
-
-    private void stroke(int color, float width, float opacity) {
+    private void stroke(int color, float width, float light) {
         ink.setColor(color);
         ink.setStrokeWidth(width);
-        ink.setAlpha(Math.round(255 * clamp(opacity)));
+        ink.setAlpha(Math.round(255 * light));
     }
 }

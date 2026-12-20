@@ -183,6 +183,87 @@ public final class AnimationSelectionTest {
         assertSame(previous, shown());
         assertEquals(1140, (shown().getLeft() + shown().getRight()) / 2);
     }
+    @Test public void repeatedFailureDoesNotLeaveAnOrphanRetryTarget() {
+        feedback.captureRoot(keyguard);
+        feedback.scanning(AnimationStyle.ISLAND);
+        feedback.failure(false, () -> {});
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(980));
+        assertEquals(1, keyguard.getChildCount());
+        feedback.failure(false, () -> {});
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(980));
+        assertEquals(1, keyguard.getChildCount());
+        feedback.remove();
+        assertEquals(0, keyguard.getChildCount());
+    }
+
+    @Test public void terminalFailureDropsTheOldRetryActionImmediately() {
+        feedback.captureRoot(keyguard);
+        feedback.scanning(AnimationStyle.FACE);
+        int[] retries = {0};
+        feedback.failure(false, () -> retries[0]++);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(980));
+        View target = keyguard.getChildAt(0);
+        assertNotNull(target);
+        feedback.failure(false, null);
+        assertEquals(0, keyguard.getChildCount());
+        assertTrue(shown().getContentDescription().toString().contains(FocusFailure.PASSCODE_HINT));
+        assertFalse(target.performClick());
+        feedback.credentialPageShown();
+        assertEquals(0, retries[0]);
+        assertNull(shown());
+    }
+
+    @Test public void terminalFailureCannotRegainRetryFromADuplicateCallback() {
+        feedback.captureRoot(keyguard);
+        feedback.scanning(AnimationStyle.PADLOCK);
+        feedback.failure(false, null);
+        feedback.failure(false, () -> fail("a terminal hint cannot own a swipe"));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(980));
+        assertEquals(0, keyguard.getChildCount());
+        feedback.credentialPageShown();
+        assertNull(shown());
+    }
+
+    @Test public void unsupportedParentFallsBackToPasscodeWithoutCrashing() {
+        FrameLayout locked = new FrameLayout(context) {
+            @Override public void addView(View view, int index, android.view.ViewGroup.LayoutParams params) {
+                if (view instanceof RetrySwipeTarget) throw new IllegalStateException("container sealed");
+                super.addView(view, index, params);
+            }
+        };
+        activity.get().setContentView(locked);
+        locked.layout(0, 0, 1080, 2280);
+        feedback.captureRoot(locked);
+        feedback.scanning(AnimationStyle.FOCUS);
+        feedback.failure(false, () -> fail("missing touch target"));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(980));
+        assertEquals(0, locked.getChildCount());
+        assertTrue(shown().getContentDescription().toString().contains(FocusFailure.PASSCODE_HINT));
+        feedback.credentialPageShown();
+        assertNull(shown());
+    }
+    @Test public void refusedRemovalCannotLeaveATappableOrAccessibleRetry() {
+        FrameLayout sealed = new FrameLayout(context) {
+            @Override public void removeView(View view) {
+                if (view instanceof RetrySwipeTarget) throw new IllegalStateException("layout sealed");
+                super.removeView(view);
+            }
+        };
+        activity.get().setContentView(sealed);
+        sealed.layout(0, 0, 1080, 2280);
+        feedback.captureRoot(sealed);
+        feedback.scanning(AnimationStyle.FOCUS);
+        feedback.failure(false, () -> fail("retry outlived its result"));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(980));
+        View target = sealed.getChildAt(0);
+        assertTrue(target.isClickable());
+        feedback.remove();
+        assertNull(shown());
+        assertFalse(target.isClickable());
+        assertFalse(target.isFocusable());
+        assertFalse(target.isShown());
+        assertFalse(target.performClick());
+    }
     @Test public void runtimeVersionSurvivesStateReadsButNotABootOrLegacyHeartbeat() {
         Bundle runtime = new Bundle();
         runtime.putInt("module_version", BuildConfig.VERSION_CODE);

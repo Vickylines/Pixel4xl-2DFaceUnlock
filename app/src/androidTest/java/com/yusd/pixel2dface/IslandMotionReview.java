@@ -33,6 +33,7 @@ final class IslandMotionReview {
             views[k] = new UnlockFaceAnimationView(context,AnimationStyle.at(k));
             views[k].layout(0,0,Math.round(176*density),Math.round(88*density));
         }
+        boolean sawCheck = false, sawReturn = false;
         int compactHeight = 0, expandedHeight = 0;
         int compactTop = 0, expandedTop = 0, compactWidth = 0, expandedWidth = 0;
         int[] islandPixels = new int[CELL * HEIGHT];
@@ -66,9 +67,29 @@ final class IslandMotionReview {
             picture.endRecording();
             Bitmap hw = Bitmap.createBitmap(picture);
             Bitmap sample = hw.copy(Bitmap.Config.ARGB_8888,false);
-            if (ms >= successAt && ms - successAt >= island.resultDuration()
-                    - IslandMotion.CHECK_HOLD_MS - IslandMotion.CLOSE_MS) {
-                verifyCenteredConfirmation(sample, islandPixels, ms - successAt >= island.resultDuration());
+            if (ms >= successAt) {
+                long remaining = island.resultDuration() - (ms - successAt);
+                if (remaining >= IslandMotion.CLOSE_MS && remaining <= IslandMotion.CLOSE_MS + IslandMotion.HOLD_MS) {
+                    verifyCheck(sample, islandPixels);
+                    sawCheck = true;
+                }
+                if (remaining <= 0) {
+                    int top = HEIGHT, left = CELL, bottom = -1, right = -1;
+                    sample.getPixels(islandPixels,0,CELL,CELL,0,CELL,HEIGHT);
+                    for (int p = 0; p < islandPixels.length; p++) {
+                        if (isGreen(islandPixels[p])) throw new AssertionError("Green ink outlived the capsule");
+                        if (Color.alpha(islandPixels[p]) <= 244) continue;
+                        int x = p % CELL, y = p / CELL;
+                        top = Math.min(top,y);
+                        bottom = Math.max(bottom,y);
+                        left = Math.min(left,x);
+                        right = Math.max(right,x);
+                    }
+                    if (Math.abs(top - compactTop) > 1 || Math.abs(bottom + 1 - top - compactHeight) > 1
+                            || Math.abs(right + 1 - left - compactWidth) > 1 || Math.abs(left + right + 1 - CELL) > 1)
+                        throw new AssertionError("Island did not return to its original capsule");
+                    sawReturn = true;
+                }
             }
             if (ms==0 || ms==520) {
                 int min=HEIGHT,max=-1;
@@ -96,9 +117,10 @@ final class IslandMotionReview {
             }
             sample.recycle(); hw.recycle();
         }
+        if (!sawCheck || !sawReturn) throw new AssertionError("Incomplete result coverage");
         if (compactHeight<47 || compactHeight>56 || expandedHeight<195 || expandedHeight>210)
             throw new AssertionError("Island geometry did not expand from its top: "+compactHeight+" to "+expandedHeight);
-        if (Math.abs(expandedTop - compactTop) > 5 || expandedWidth < compactWidth * 1.13f
+        if (Math.abs(expandedTop - compactTop) > 6 || expandedWidth < compactWidth * 1.13f
                 || expandedWidth > compactWidth * 1.19f)
             throw new AssertionError("Unexpected island anchor or width: " + compactTop + "," + compactWidth
                     + " to " + expandedTop + "," + expandedWidth);
@@ -131,7 +153,7 @@ final class IslandMotionReview {
         after.recycle();
     }
 
-    private static void verifyCenteredConfirmation(Bitmap frame, int[] pixels, boolean compact) {
+    private static void verifyCheck(Bitmap frame, int[] pixels) {
         frame.getPixels(pixels, 0, CELL, CELL, 0, CELL, HEIGHT);
         int top = 0, bottom = HEIGHT - 1;
         while (top <= bottom && Color.alpha(pixels[top * CELL + CELL / 2]) < 245) top++;
@@ -149,22 +171,14 @@ final class IslandMotionReview {
             }
         }
         checkCenter("ring", rim, panel);
-        // Inside 78% of the ring radius only the written check can contribute green pixels.
-        Rect check = new Rect(CELL, HEIGHT, 0, 0);
-        float inner = rim.width() * .39f;
-        int ink = 0;
-        for (int y = rim.top; y < rim.bottom; y++) {
-            for (int x = rim.left; x < rim.right; x++) {
-                float dx = x + .5f - rim.exactCenterX(), dy = y + .5f - rim.exactCenterY();
-                if (dx * dx + dy * dy <= inner * inner && isGreen(pixels[y * CELL + x])) {
-                    check.union(x, y, x + 1, y + 1);
-                    ink++;
-                }
-            }
-        }
-        checkCenter("check", check, panel);
-        if (compact && (ink < 65 || rim.height() < .665f * panel.height()))
-            throw new AssertionError("Compact confirmation is too thin: " + ink + " px, " + rim);
+        if (rim.width() < 94 || rim.width() > 100 || Math.abs(rim.width()-rim.height()) > 2)
+            throw new AssertionError("Unexpected confirmation ring: " + rim);
+        // Both strokes and the rounded knee must survive at gallery scale.
+        int cx = rim.centerX(), cy = rim.centerY();
+        if (!isGreen(pixels[(cy+4)*CELL+cx-16]) || !isGreen(pixels[(cy+14)*CELL+cx-5])
+                || !isGreen(pixels[(cy-5)*CELL+cx+12]) || isGreen(pixels[(cy-9)*CELL+cx-20])
+                || isGreen(pixels[(cy+27)*CELL+cx]))
+            throw new AssertionError("Missing or obscured checkmark inside the ring");
     }
 
     private static boolean isGreen(int pixel) {

@@ -6,7 +6,7 @@ final class FocusMotion {
     private static final float TURN_START = .037f;
     private static final float TURN_END = .690f;
     static final long CHECK_FINISH_MS = 390L;
-    static final long SHAKE_START_MS = 144L;
+    static final long SHAKE_START_MS = 0L;
     static final long FAILURE_DURATION_MS = SHAKE_START_MS + 256L + 640L;
 
     private FocusMotion() { }
@@ -31,11 +31,12 @@ final class FocusMotion {
         float t = elapsed - SHAKE_START_MS;
         if (t <= 68) return -7.0f * ease(0, 68, t);
         if (t <= 152) return -7.0f + 11.8f * ease(68, 152, t);
-        return 4.8f * (1 - ease(152, 256, t));
+        if (t <= 209) return 4.8f - 5.95f * ease(152, 209, t);
+        return -1.15f * (1 - ease(209, 256, t));
     }
 
     static float lockScale(float elapsed) {
-        return 1 - .44f * ease(120, 300, elapsed - SHAKE_START_MS);
+        return .78f + .22f * ease(72, 169, elapsed) - .44f * ease(187, 404, elapsed);
     }
 
     static float hintTravel(float elapsed) {

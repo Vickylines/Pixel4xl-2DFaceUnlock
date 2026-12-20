@@ -156,6 +156,7 @@ final class CapturePipelineChecks {
             result.putInt("multipleFaceOrientationsRejected", 4);
             result.putInt("comparedDetectorFrames", 28);
             result.putInt("detectorOutputMismatches", 0);
+            checkExposureStartup(joined, portrait, result);
             compareVerification(targetContext, joined, portrait, result);
         } finally { portrait.recycle(); }
         String[] names = {"sequential", "parallel"};
@@ -194,6 +195,57 @@ final class CapturePipelineChecks {
             } finally { tilted.recycle(); }
         }
         result.putInt("tiltedDirectionSearchFrames", totalFrames);
+    }
+
+    private static void checkExposureStartup(SingleFaceDetector detector, Bitmap portrait,
+            Bundle result) throws Exception {
+        int w = portrait.getWidth(), h = portrait.getHeight();
+        Bitmap black = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        black.eraseColor(android.graphics.Color.BLACK);
+        ByteBuffer y = ByteBuffer.allocateDirect(w * h);
+        while (y.hasRemaining()) y.put((byte) 16);
+        y.rewind();
+        ByteBuffer real = new PortraitYuvFrame(portrait, 0).getPlanes()[0].getBuffer();
+        long[][] times = new long[2][9];
+        int[] attempts = new int[2];
+        try {
+            for (int round = -1; round < times[0].length; round++) {
+                for (int step = 0; step < 2; step++) {
+                    int lane = (round + 1 + step) % 2;
+                    DetectionOrientation direction = new DetectionOrientation();
+                    long start = SystemClock.elapsedRealtimeNanos();
+                    if (lane == 1 && CaptureLighting.isBlank(y, w, h, w, 1)) {
+                        direction.breakContinuity();
+                    } else {
+                        List<Face> empty = await(detector.process(
+                                InputImage.fromBitmap(black, direction.rotationFor(0))));
+                        require(empty.isEmpty(), "black exposure");
+                        direction.observe(0, 0);
+                    }
+                    int attempt = 0;
+                    for (; attempt < 4; attempt++) {
+                        if (lane == 1) require(!CaptureLighting.isBlank(real, w, h, w, 1), "portrait");
+                        int rotation = direction.rotationFor(0);
+                        List<Face> faces = await(detector.process(InputImage.fromBitmap(portrait, rotation)));
+                        float roll = faces.size() == 1 ? faces.get(0).getHeadEulerAngleZ() : 0;
+                        direction.observe(faces.size(), roll);
+                        if (faces.size() == 1 && Math.abs(roll) <= FrameQualityPolicy.MAX_ABS_ROLL) {
+                            require(rotation == 0, "upright after exposure");
+                            break;
+                        }
+                    }
+                    if (round >= 0) times[lane][round] = SystemClock.elapsedRealtimeNanos() - start;
+                    require(attempt < 4 && (lane == 0 || attempt == 0), "first visible frame");
+                    attempts[lane] = attempt + 1;
+                }
+            }
+        } finally { black.recycle(); }
+        for (int lane = 0; lane < 2; lane++) {
+            Arrays.sort(times[lane]);
+            String name = lane == 0 ? "originalExposure" : "filteredExposure";
+            result.putLong(name + "MedianUs", times[lane][4] / 1000);
+            result.putInt(name + "VisibleFrames", attempts[lane]);
+        }
     }
 
     private static void compareVerification(Context context, SingleFaceDetector detector,

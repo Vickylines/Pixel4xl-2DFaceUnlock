@@ -52,6 +52,7 @@ public final class UnlockFaceAnimationView extends View {
     }
 
     void bindAnimationHost(View host) { animationHost = host; }
+    boolean isSearching() { return state == SEARCHING; }
     boolean isFailure() { return state == FAILURE; }
     boolean waitingForCapture() { return waitingForCapture; }
     int retryWidthPx() { return Math.round(artwork.hintWidth(true) * renderScale()); }
@@ -73,6 +74,16 @@ public final class UnlockFaceAnimationView extends View {
     void showFailure(boolean canRetry) {
         if (state != SEARCHING) return;
         startResult(FAILURE, scanAge());
+        setRetryHint(canRetry);
+    }
+
+    void withdrawRetry() {
+        if (state != FAILURE || !retryAllowed) return;
+        setRetryHint(false);
+        pullRetry(0);
+    }
+
+    private void setRetryHint(boolean canRetry) {
         retryAllowed = canRetry;
         setContentDescription("人脸识别失败，" + (canRetry ? FocusFailure.SWIPE_HINT : FocusFailure.PASSCODE_HINT));
     }
@@ -80,11 +91,6 @@ public final class UnlockFaceAnimationView extends View {
     private void startResult(int next, float age) {
         outcomeAge = age;
         outcomePhase = waitingForCapture ? 0 : phase;
-        if (next == SUCCESS && visualStyle == AnimationStyle.ISLAND) {
-            boolean completedLap = !waitingForCapture && ticker.isStarted()
-                    && ticker.getCurrentPlayTime() >= scanCycleMs();
-            outcomePhase = IslandMotion.confirmationPhase(outcomePhase, age, completedLap);
-        }
         durationScale = readDurationScale();
         state = next;
         stateStartedAt = SystemClock.elapsedRealtime();
@@ -141,13 +147,15 @@ public final class UnlockFaceAnimationView extends View {
 
     long scanCycleMs() {
         if (visualStyle == AnimationStyle.ISLAND) return IslandMotion.CYCLE_MS;
+        if (visualStyle == AnimationStyle.PADLOCK) return PadlockGlyph.CYCLE_MS;
         return visualStyle == AnimationStyle.FACE ? FaceHalo.CYCLE_MS : FocusMotion.CYCLE_MS;
     }
 
     long resultDuration() {
         if (state == FAILURE) return FocusMotion.FAILURE_DURATION_MS;
-        if (visualStyle == AnimationStyle.FACE) return 670;
-        if (visualStyle == AnimationStyle.ISLAND) return IslandMotion.resultDuration(outcomePhase);
+        if (visualStyle == AnimationStyle.FACE) return FaceHalo.RESULT_MS;
+        if (visualStyle == AnimationStyle.ISLAND) return IslandMotion.resultDuration(outcomeAge);
+        if (visualStyle == AnimationStyle.PADLOCK) return PadlockGlyph.DURATION_MS;
         return FocusMotion.resultDuration(outcomePhase,false);
     }
 
@@ -167,8 +175,17 @@ public final class UnlockFaceAnimationView extends View {
     private float renderScale() { return Math.min(density, Math.min(getWidth()/176f,getHeight()/88f)); }
 
     void drawThumbnail(Canvas canvas) {
-        float pose = visualStyle == AnimationStyle.ISLAND ? IslandMotion.TURN_END_MS / (float) IslandMotion.CYCLE_MS : 0;
-        drawArtwork(canvas, pose, 0, 1000, 0, false);
+        // Freeze a representative search pose, without starting four
+        // tickers or showing a result in the style chooser.
+        float ms;
+        switch (visualStyle) {
+            case AnimationStyle.ISLAND: ms = 1533; break;
+            case AnimationStyle.FOCUS: ms = 443; break;
+            case AnimationStyle.PADLOCK: ms = 1020; break;
+            default: ms = 340;
+        }
+        boolean motion = ValueAnimator.areAnimatorsEnabled();
+        drawArtwork(canvas, motion ? (ms / scanCycleMs()) % 1 : 0, 0, ms, 0, motion);
     }
 
     void drawFrameAt(Canvas canvas,float progress,float age) {

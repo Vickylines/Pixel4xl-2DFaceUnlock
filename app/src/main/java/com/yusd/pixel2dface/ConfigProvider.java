@@ -45,7 +45,8 @@ public final class ConfigProvider extends ContentProvider {
             if (arg != null) throw new IllegalArgumentException("Heartbeat has no argument");
             String compatibility = buildCompatibilityReport(extras);
             int version = moduleVersion(extras);
-            result.putBoolean("ok", HookRuntimeStore.heartbeat(getContext(), compatibility, version));
+            String build = moduleBuild(extras, version);
+            result.putBoolean("ok", HookRuntimeStore.heartbeat(getContext(), compatibility, version, build));
             return result;
         }
         if ("authorize_unlock".equals(method) && getContext() != null) {
@@ -68,12 +69,12 @@ public final class ConfigProvider extends ContentProvider {
         if (extras == null) {
             return null;
         }
-        if (extras.size() > 7) throw new IllegalArgumentException("Too many compatibility fields");
+        if (extras.size() > 8) throw new IllegalArgumentException("Too many compatibility fields");
         for (String key : extras.keySet()) {
             if (!("platform".equals(key) || "authentication_adapter".equals(key)
                     || "wake_method".equals(key) || "power_broadcast".equals(key)
                     || "native_overlay".equals(key) || "occlusion_guard".equals(key)
-                    || "module_version".equals(key))) {
+                    || "module_version".equals(key) || "module_build".equals(key))) {
                 throw new IllegalArgumentException("Unsupported compatibility field");
             }
         }
@@ -88,6 +89,16 @@ public final class ConfigProvider extends ContentProvider {
                 + " · 认证适配：" + authentication
                 + "\n锁屏动画：" + capability(overlay)
                 + " · 相机宿主保护：" + capability(occlusion);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static String moduleBuild(Bundle extras, int version) {
+        if (extras == null || !extras.containsKey("module_build")) return "";
+        if (version == 0 || !(extras.get("module_build") instanceof String build)
+                || !build.matches("[0-9a-f]{16}")) {
+            throw new IllegalArgumentException("Invalid module build");
+        }
+        return build;
     }
 
     @SuppressWarnings("deprecation")

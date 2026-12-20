@@ -3,6 +3,7 @@ package com.yusd.pixel2dface;
 import android.Manifest;
 import android.app.KeyguardManager;
 import android.app.admin.DevicePolicyManager;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -39,8 +40,7 @@ public final class MainActivity extends ComponentActivity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable statusTick = new Runnable() {
         @Override public void run() {
-            if (displayedState != null) renderSummary();
-            main.postDelayed(this, 1000);
+            if (resumed) renderSummary(System.currentTimeMillis());
         }
     };
     private TextView statusView;
@@ -53,8 +53,8 @@ public final class MainActivity extends ComponentActivity {
     private TemplateStore.StateSnapshot displayedState;
     private AlertDialog activeDialog;
     private long heartbeat;
-    private int hookVersion;
-    private boolean rendering, saving, resumed;
+    private HookRuntimeStore.RuntimeVersion runtime = HookRuntimeStore.RuntimeVersion.UNKNOWN;
+    private boolean rendering, saving, resumed, openingCapture;
     private int refreshGeneration;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -74,7 +74,6 @@ public final class MainActivity extends ComponentActivity {
         super.onResume();
         resumed = true;
         refreshState();
-        main.post(statusTick);
     }
     @Override protected void onPause() {
         resumed = false;
@@ -114,30 +113,28 @@ public final class MainActivity extends ComponentActivity {
         });
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(Ui.heading(this, getString(R.string.app_name), 30),
+        header.addView(Ui.heading(this, getString(R.string.app_title), 28),
                 new LinearLayout.LayoutParams(0, -2, 1));
-        MaterialButton about = Ui.button(this, "", false);
-        about.setContentDescription("连接与关于");
-        about.setIconResource(R.drawable.ic_info);
-        about.setIconPadding(0);
-        about.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
-        about.setStrokeWidth(0);
-        about.setPadding(0, 0, 0, 0);
+        MaterialButton about = Ui.iconButton(this, "连接与关于", R.drawable.ic_info);
         about.setOnClickListener(v -> showDiagnostics());
         header.addView(about, new LinearLayout.LayoutParams(dp(48), dp(48)));
         root.addView(header, Ui.space(this, 0, 24));
         LinearLayout hero = Ui.column(this);
-        hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        hero.setPadding(dp(24), dp(30), dp(24), dp(24));
-        hero.setBackground(Ui.rounded(this, R.color.accent_surface, 30));
+        hero.setPadding(dp(20), dp(20), dp(20), dp(20));
+        hero.setBackground(Ui.rounded(this, R.color.accent_surface, 28));
+        LinearLayout status = new LinearLayout(this);
+        status.setGravity(Gravity.CENTER_VERTICAL);
         ImageView face = new ImageView(this);
         face.setImageResource(R.drawable.ic_face_unlock);
         face.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        hero.addView(face, new LinearLayout.LayoutParams(dp(60), dp(60)));
-        statusView = Ui.heading(this, "加载中", 25);
+        status.addView(face, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        statusView = Ui.heading(this, "读取中", 22);
+        statusView.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
         statusView.setTextColor(getColor(R.color.on_accent_surface));
-        statusView.setGravity(Gravity.CENTER);
-        hero.addView(statusView, Ui.space(this, 22, 22));
+        LinearLayout.LayoutParams statusText = new LinearLayout.LayoutParams(0, -2, 1);
+        statusText.setMarginStart(dp(14));
+        status.addView(statusView, statusText);
+        hero.addView(status, Ui.space(this, 0, 18));
         primaryButton = Ui.button(this, "录入面容", true);
         primaryButton.setOnClickListener(v -> performPrimaryAction());
         hero.addView(primaryButton, new LinearLayout.LayoutParams(-1, -2));
@@ -157,43 +154,65 @@ public final class MainActivity extends ComponentActivity {
         });
         if (!VALIDATION) faceSettings.addView(enabledSwitch);
         testButton = action(faceSettings, "测试识别", () -> startCapture(Constants.MODE_TEST, REQUEST_TEST));
-        LinearLayout management = new LinearLayout(this);
+        // Allow space for two four-character labels, both icons and the card insets.
+        float scale = getResources().getConfiguration().fontScale;
+        boolean stackActions = scale > 1.25f
+                || getResources().getConfiguration().screenWidthDp < 172 + 128 * scale;
+        LinearLayout management = stackActions ? Ui.column(this) : new LinearLayout(this);
         enrollButton = Ui.button(this, "重新录入", false);
         enrollButton.setStrokeWidth(0);
         enrollButton.setOnClickListener(v -> startCapture(Constants.MODE_ENROLL, REQUEST_ENROLL));
-        management.addView(enrollButton, new LinearLayout.LayoutParams(0, -2, 1));
+        management.addView(enrollButton, stackActions ? Ui.space(this, 0, 0)
+                : new LinearLayout.LayoutParams(0, -2, 1));
         deleteButton = Ui.button(this, "删除面容", false);
         deleteButton.setStrokeWidth(0);
         deleteButton.setOnClickListener(v -> confirmDeletion());
-        management.addView(deleteButton, new LinearLayout.LayoutParams(0, -2, 1));
+        management.addView(deleteButton, stackActions ? Ui.space(this, 0, 0)
+                : new LinearLayout.LayoutParams(0, -2, 1));
         faceSettings.addView(management, Ui.space(this, 2, 2));
         deleteButton.setTextColor(new ColorStateList(new int[][]{
                 new int[]{-android.R.attr.state_enabled}, new int[]{}}, new int[]{
                 (getColor(R.color.muted) & 0x00FFFFFF) | 0x61000000, getColor(R.color.danger)}));
-        LinearLayout recognition = section(root, "识别模式");
+        LinearLayout recognition = group(root, "识别模式");
         profileChooser = chooser();
         strictRecognitionButton = choice(profileChooser, "严格", () -> selectRecognitionProfile(0));
         balancedRecognitionButton = choice(profileChooser, "均衡", () -> selectRecognitionProfile(1));
         comfortRecognitionButton = choice(profileChooser, "便捷", () -> selectRecognitionProfile(2));
-        recognition.addView(profileChooser);
+        recognition.addView(profileChooser, Ui.space(this, 0, 0));
         if (!VALIDATION) {
             LinearLayout appearance = section(root, "锁屏动画");
-            animationStyleButton = action(appearance, "选择动画", () -> AnimationGallery.show(
-                    this, displayedState.animationStyle, this::selectAnimationStyle));
+            if (!stackActions) appearance.setOrientation(LinearLayout.HORIZONTAL);
+            animationStyleButton = action(appearance, "选择动画", () -> showDialog(
+                    AnimationGallery.chooser(this, displayedState.animationStyle, this::selectAnimationStyle)));
             animationStyleButton.setIconResource(R.drawable.ic_styles);
             animationStyleButton.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
             previewButton = action(appearance, "预览动画", this::showAnimationPreview);
+            previewButton.setIconResource(R.drawable.ic_play);
+            previewButton.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+            if (!stackActions) {
+                animationStyleButton.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+                previewButton.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
+            }
+            for (MaterialButton button : new MaterialButton[]{animationStyleButton, previewButton}) {
+                button.setMinHeight(dp(52));
+                button.setPaddingRelative(dp(4), dp(10), dp(4), dp(10));
+                button.setIconSize(dp(22));
+            }
         }
         return scroll;
     }
-    private LinearLayout section(LinearLayout root, String label) {
+    private LinearLayout group(LinearLayout root, String label) {
         LinearLayout section = Ui.column(this);
         section.addView(Ui.heading(this, label, 18), Ui.space(this, 0, 12));
+        root.addView(section, Ui.space(this, 0, 24));
+        return section;
+    }
+    private LinearLayout section(LinearLayout root, String label) {
+        LinearLayout section = group(root, label);
         LinearLayout content = Ui.column(this);
         content.setPadding(dp(16), dp(8), dp(16), dp(8));
         content.setBackground(Ui.rounded(this, R.color.surface, 24));
         section.addView(content);
-        root.addView(section, Ui.space(this, 0, 24));
         return content;
     }
     private MaterialButton action(LinearLayout parent, String label, Runnable action) {
@@ -209,12 +228,14 @@ public final class MainActivity extends ComponentActivity {
         MaterialButtonToggleGroup chooser = new MaterialButtonToggleGroup(this);
         chooser.setSingleSelection(true);
         chooser.setSelectionRequired(true);
-        chooser.setPadding(0, dp(8), 0, dp(8));
         return chooser;
     }
     private MaterialButton choice(MaterialButtonToggleGroup chooser, String label, Runnable action) {
         MaterialButton button = Ui.button(this, label, false);
         button.setCheckable(true);
+        button.setBackgroundTintList(new ColorStateList(new int[][]{
+                new int[]{android.R.attr.state_checked}, new int[]{}},
+                new int[]{getColor(R.color.accent_surface), getColor(R.color.surface)}));
         button.setPaddingRelative(dp(8), dp(12), dp(8), dp(12));
         button.setOnClickListener(v -> action.run());
         chooser.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
@@ -226,14 +247,21 @@ public final class MainActivity extends ComponentActivity {
         StoreTasks.execute(() -> {
             TemplateStore.StateSnapshot state = TemplateStore.readState(this);
             long lastHeartbeat = TemplateStore.getHookHeartbeat(this);
-            int runtimeVersion = HookRuntimeStore.moduleVersion(this);
+            HookRuntimeStore.RuntimeVersion runtimeVersion = HookRuntimeStore.runtimeVersion(this);
             runOnUiThread(() -> {
                 if (!resumed || isFinishing() || isDestroyed() || request != refreshGeneration) return;
                 displayedState = state;
                 heartbeat = lastHeartbeat;
-                hookVersion = runtimeVersion;
+                runtime = runtimeVersion;
                 renderState();
-                setControlsEnabled(!saving && !credentials.isPending());
+                if (activeDialog != null && activeDialog.isShowing()) {
+                    View refresh = activeDialog.findViewById(R.id.refresh_connection);
+                    if (refresh != null) {
+                        activeDialog.setMessage(diagnosticsDetails());
+                        refresh.setEnabled(true);
+                    }
+                }
+                setControlsEnabled(!saving && !openingCapture && !credentials.isPending());
             });
         });
     }
@@ -242,15 +270,17 @@ public final class MainActivity extends ComponentActivity {
     }
     private boolean deviceSecure() { return getSystemService(KeyguardManager.class).isDeviceSecure(); }
     private boolean connectedThisBoot() {
+        // A boot-scoped report survives wall clock corrections after startup.
+        if (runtime.code > 0) return true;
         long age = System.currentTimeMillis() - heartbeat;
         return heartbeat > 0 && age >= 0 && age <= SystemClock.elapsedRealtime();
     }
     private boolean updatePending() {
-        return connectedThisBoot() && hookVersion != BuildConfig.VERSION_CODE;
+        return connectedThisBoot() && !runtime.matchesInstalled();
     }
     private void renderState() {
-        faceSection.setVisibility(displayedState.enrolled || displayedState.legacyTemplates
-                || !displayedState.storageAvailable ? View.VISIBLE : View.GONE);
+        faceSection.setVisibility(!displayedState.readFailed && (displayedState.enrolled
+                || displayedState.legacyTemplates || !displayedState.storageAvailable) ? View.VISIBLE : View.GONE);
         rendering = true;
         enabledSwitch.setChecked(displayedState.enabled && displayedState.enrolled);
         rendering = false;
@@ -259,33 +289,41 @@ public final class MainActivity extends ComponentActivity {
                 : displayedState.recognitionProfile == 2 ? comfortRecognitionButton
                 : balancedRecognitionButton).getId());
         if (!VALIDATION) animationStyleButton.setText(AnimationStyle.name(displayedState.animationStyle));
-        renderSummary();
+        renderSummary(System.currentTimeMillis());
     }
-    private void renderSummary() {
+    void renderSummary(long now) {
+        main.removeCallbacks(statusTick);
         String title, action;
-        if (!deviceSecure()) { title = "未设置锁屏"; action = "设置锁屏"; }
+        if (!deviceSecure()) { title = "先设置屏幕锁"; action = "前往设置"; }
+        else if (displayedState.readFailed) { title = "面容读取失败"; action = "重新加载"; }
         else if (!displayedState.storageAvailable) { title = "面容数据异常"; action = "删除面容"; }
         else if (!displayedState.enrolled) {
-            title = displayedState.legacyTemplates ? "需重新录入" : "未录入面容";
+            title = displayedState.legacyTemplates ? "请重新录入" : "添加你的面容";
             action = "录入面容";
-        } else if (!cameraGranted()) { title = "相机未授权"; action = "授权相机"; }
+        } else if (!cameraGranted()) { title = "需要相机权限"; action = "授权相机"; }
         else if (VALIDATION) { title = "面容已录入"; action = "测试识别"; }
-        else if (!displayedState.enabled) { title = "未启用"; action = "启用解锁"; }
-        else if (displayedState.lockoutUntil > System.currentTimeMillis()) {
-            long seconds = (displayedState.lockoutUntil - System.currentTimeMillis() + 999) / 1000;
-            title = seconds < 60 ? seconds + " 秒后恢复" : "暂时无法解锁";
+        else if (!displayedState.enabled) { title = "解锁已关闭"; action = "开启解锁"; }
+        else if (displayedState.lockoutUntil > now) {
+            long remaining = displayedState.lockoutUntil - now;
+            long seconds = (remaining - 1) / 1000 + 1;
+            title = seconds < 60 ? seconds + " 秒后恢复" : "识别已暂停";
+            if (resumed) main.postDelayed(statusTick, seconds < 60
+                    ? (remaining - 1) % 1000 + 1 : Math.min(60_000, remaining - 59_000));
             action = "测试识别";
-        } else if (!connectedThisBoot()) { title = "模块未连接"; action = "查看连接"; }
-        else if (updatePending()) { title = "重启后生效"; action = "查看更新"; }
-        else { title = "已启用"; action = "测试识别"; }
+        } else if (!connectedThisBoot()) { title = "等待模块连接"; action = "查看连接"; }
+        else if (updatePending()) { title = "重启后生效"; action = "查看连接"; }
+        else { title = "解锁已开启"; action = "测试识别"; }
         if (!statusView.getText().toString().equals(title)) statusView.setText(title);
         if (!primaryButton.getText().toString().equals(action)) primaryButton.setText(action);
-        testButton.setVisibility(displayedState.enrolled && cameraGranted()
+        testButton.setVisibility(displayedState.storageAvailable && displayedState.enrolled && cameraGranted()
                 && !"测试识别".equals(action) ? View.VISIBLE : View.GONE);
     }
     private void performPrimaryAction() {
-        if (!deviceSecure()) startActivity(new Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD));
-        else if (!displayedState.storageAvailable) confirmDeletion();
+        if (!deviceSecure()) Ui.openSettings(this, new Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD), -1);
+        else if (displayedState.readFailed) {
+            setControlsEnabled(false);
+            refreshState();
+        } else if (!displayedState.storageAvailable) confirmDeletion();
         else if (!displayedState.enrolled)
             startCapture(Constants.MODE_ENROLL, REQUEST_ENROLL);
         else if (!cameraGranted()) requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA);
@@ -296,8 +334,7 @@ public final class MainActivity extends ComponentActivity {
         else startCapture(Constants.MODE_TEST, REQUEST_TEST);
     }
     private void confirmDeletion() {
-        showDialog(new MaterialAlertDialogBuilder(this).setTitle("删除面容？")
-                .setMessage("删除后将关闭人脸解锁")
+        showDialog(new MaterialAlertDialogBuilder(this).setTitle("删除面容并停用人脸解锁？")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("删除", (dialog, which) ->
                         saveProtectedSetting(() -> TemplateStore.tryClearTemplates(this))));
@@ -313,22 +350,26 @@ public final class MainActivity extends ComponentActivity {
             saveSetting(() -> TemplateStore.trySetAnimationStyle(this, style));
     }
     private void showAnimationPreview() {
-        AnimationGallery.preview(this, displayedState.animationStyle);
+        showDialog(AnimationGallery.preview(this, displayedState.animationStyle));
+    }
+    private String diagnosticsDetails() {
+        String version = "版本 " + BuildConfig.VERSION_NAME;
+        if (VALIDATION) return version;
+        String status = displayedState == null ? "读取中…"
+                : !connectedThisBoot() ? "等待模块连接"
+                : updatePending() ? "重启手机后生效" : "模块已连接";
+        return status + "\n" + version;
     }
     private void showDiagnostics() {
-        String details = getString(R.string.app_name) + " " + BuildConfig.VERSION_NAME;
-        if (!VALIDATION) {
-            if (!connectedThisBoot()) {
-                details += "\n\n锁屏模块未连接\n在 LSPosed 启用模块，勾选「系统界面」后重启手机。";
-            } else if (updatePending()) {
-                details += "\n\n重启手机以更新锁屏模块。";
-            } else {
-                details += "\n\n锁屏模块已连接\n运行版本 " + hookVersion;
-            }
-        }
-        details += "\n\n面容仅在本机处理。照片或视频也可能通过识别。";
-        showDialog(new MaterialAlertDialogBuilder(this).setTitle("连接与关于").setMessage(details)
-                .setNeutralButton("刷新", (dialog, which) -> refreshState())
+        MaterialButton refresh = Ui.iconButton(this, "刷新", R.drawable.ic_refresh);
+        refresh.setId(R.id.refresh_connection);
+        refresh.setOnClickListener(button -> {
+            button.setEnabled(false);
+            refreshState();
+        });
+        showDialog(new MaterialAlertDialogBuilder(this)
+                .setCustomTitle(Ui.dialogTitle(this, "连接与关于", refresh))
+                .setMessage(diagnosticsDetails())
                 .setNegativeButton("检查更新", (dialog, which) -> updates.check())
                 .setPositiveButton("完成", null));
     }
@@ -343,8 +384,17 @@ public final class MainActivity extends ComponentActivity {
         next.show();
     }
     private void startCapture(String mode, int requestCode) {
-        startActivityForResult(new Intent(this, FaceCaptureActivity.class)
-                .putExtra(Constants.EXTRA_MODE, mode), requestCode);
+        if (openingCapture || saving || credentials.isPending() || isFinishing() || isDestroyed()) return;
+        openingCapture = true;
+        setControlsEnabled(false);
+        try {
+            startActivityForResult(new Intent(this, FaceCaptureActivity.class)
+                    .putExtra(Constants.EXTRA_MODE, mode), requestCode);
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            openingCapture = false;
+            refreshState();
+            Snackbar.make(primaryButton, "识别启动失败", Snackbar.LENGTH_LONG).show();
+        }
     }
     private void saveProtectedSetting(BooleanSupplier write) {
         if (saving || credentials.isPending()) return;
@@ -363,7 +413,7 @@ public final class MainActivity extends ComponentActivity {
             runOnUiThread(() -> {
                 saving = false;
                 if (!resumed || isFinishing() || isDestroyed()) return;
-                if (!saved) Snackbar.make(primaryButton, "保存失败，原设置已保留", Snackbar.LENGTH_LONG)
+                if (!saved) Snackbar.make(primaryButton, "保存失败", Snackbar.LENGTH_LONG)
                         .setAction("重试", v -> {
                             if (protectedSetting) saveProtectedSetting(write);
                             else saveSetting(write);
@@ -375,34 +425,35 @@ public final class MainActivity extends ComponentActivity {
     private void setControlsEnabled(boolean enabled) {
         boolean enrolled = displayedState != null && displayedState.enrolled;
         primaryButton.setEnabled(enabled);
-        enabledSwitch.setEnabled(enabled && enrolled
+        boolean editable = enabled && displayedState != null && displayedState.storageAvailable;
+        enabledSwitch.setEnabled(editable && enrolled
                 && (displayedState.enabled || (deviceSecure() && cameraGranted())));
-        enrollButton.setEnabled(enabled && deviceSecure()
-                && displayedState != null && displayedState.storageAvailable);
-        testButton.setEnabled(enabled && enrolled && cameraGranted());
-        deleteButton.setEnabled(enabled && displayedState != null
+        enrollButton.setEnabled(editable && deviceSecure());
+        testButton.setEnabled(editable && enrolled && cameraGranted());
+        deleteButton.setEnabled(enabled && displayedState != null && !displayedState.readFailed
                 && (enrolled || displayedState.legacyTemplates || !displayedState.storageAvailable));
-        strictRecognitionButton.setEnabled(enabled);
-        balancedRecognitionButton.setEnabled(enabled);
-        comfortRecognitionButton.setEnabled(enabled);
+        strictRecognitionButton.setEnabled(editable);
+        balancedRecognitionButton.setEnabled(editable);
+        comfortRecognitionButton.setEnabled(editable);
         if (!VALIDATION) {
-            animationStyleButton.setEnabled(enabled);
+            animationStyleButton.setEnabled(editable);
             previewButton.setEnabled(enabled);
         }
     }
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (credentials.onActivityResult(requestCode, resultCode)) return;
+        if (requestCode == REQUEST_ENROLL || requestCode == REQUEST_TEST) openingCapture = false;
         refreshState();
     }
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode != REQUEST_CAMERA) return;
         if (!cameraGranted() && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
-            showDialog(new MaterialAlertDialogBuilder(this).setTitle("相机未授权")
+            showDialog(new MaterialAlertDialogBuilder(this).setTitle("请开启相机权限")
                     .setNegativeButton("返回", null)
-                    .setPositiveButton("前往设置", (dialog, which) -> startActivity(new Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())))));
+                    .setPositiveButton("前往设置", (dialog, which) -> Ui.openSettings(this, new Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())), -1)));
         refreshState();
     }
     private int dp(int value) { return Ui.dp(this, value); }

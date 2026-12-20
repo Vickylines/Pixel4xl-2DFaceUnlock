@@ -9,14 +9,24 @@ import android.os.Handler;
 import android.os.Looper;
 import android.animation.ValueAnimator;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.os.SystemClock;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.widget.TextView;
+import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.button.MaterialButtonToggleGroup;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.Field;
+import java.net.SocketTimeoutException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -43,11 +53,20 @@ public final class UiReviewInstrumentation extends Instrumentation {
             return;
         }
         try {
+            if (Boolean.parseBoolean(arguments.getString("dialogReview", "false"))) {
+                MainActivity activity = (MainActivity) startActivitySync(new Intent(getTargetContext(),
+                        MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                waitForIdleSync();
+                reviewDialogs(activity);
+                result.putString("result", "About, current, update, details, error and both gallery actions visible");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
             if (Boolean.parseBoolean(arguments.getString("islandReview","false"))) {
                 boolean early = Boolean.parseBoolean(arguments.getString("earlySuccess", "false"));
                 IslandMotionReview.export(getTargetContext(),
                         early || Boolean.parseBoolean(arguments.getString("directSuccess", "false")), early);
-                result.putString("result","Three native styles and island geometry exported");
+                result.putString("result",AnimationStyle.COUNT + " styles exported, checkmark and capsule return verified");
                 finish(Activity.RESULT_OK,result);
                 return;
             }
@@ -67,7 +86,7 @@ public final class UiReviewInstrumentation extends Instrumentation {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 waitForIdleSync();
                 MotionArtworkReview.verifyStillStates(window);
-                result.putString("result", "All three styles show stationary scans and immediate, distinct results");
+                result.putString("result", AnimationStyle.COUNT + " styles show stationary scans and distinct results");
                 finish(Activity.RESULT_OK, result);
                 return;
             }
@@ -76,8 +95,9 @@ public final class UiReviewInstrumentation extends Instrumentation {
                 vector[0] = 1f;
                 if (!TemplateStore.saveIdentityModel(getTargetContext(), new EmbeddingIdentity(vector, .22f)))
                     throw new IllegalStateException("Unable to write emulator fixture");
+                boolean legacy = Boolean.parseBoolean(arguments.getString("legacyRuntime", "false"));
                 HookRuntimeStore.heartbeat(getTargetContext(), "Emulator UI fixture",
-                        Boolean.parseBoolean(arguments.getString("legacyRuntime", "false")) ? 0 : BuildConfig.VERSION_CODE);
+                        legacy ? 0 : BuildConfig.VERSION_CODE, legacy ? "" : BuildConfig.MODULE_BUILD);
             } else if (!TemplateStore.tryClearTemplates(getTargetContext())) {
                 throw new IllegalStateException("Unable to clear emulator fixture");
             }
@@ -99,6 +119,109 @@ public final class UiReviewInstrumentation extends Instrumentation {
             result.putString("error", failure.toString());
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private void reviewDialogs(MainActivity activity) throws Exception {
+        ArrayList<View> actions = new ArrayList<>();
+        runOnMainSync(() -> activity.getWindow().getDecorView().findViewsWithText(actions,
+                "连接与关于", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION));
+        if (actions.isEmpty()) throw new AssertionError("Missing settings action");
+        runOnMainSync(() -> actions.get(0).performClick());
+        awaitFrame(480);
+        AlertDialog about = (AlertDialog) field(activity, "activeDialog");
+        try {
+            checkOnMain(() -> {
+                checkAction(about.findViewById(R.id.refresh_connection), "Refresh");
+                checkDialog(about, "About", false);
+            });
+        } finally {
+            runOnMainSync(about::dismiss);
+        }
+        for (String kind : new String[]{"current", "update", "details", "error"}) {
+            UpdateDialog updates = new UpdateDialog(activity, (version, handle) -> {
+                if ("error".equals(kind)) throw new SocketTimeoutException();
+                boolean newer = !"current".equals(kind);
+                String url = GitHubUpdates.RELEASES_URL;
+                String notes = String.join("\n", Collections.nCopies(12, "更新内容"));
+                return new GitHubUpdates.Release(newer ? "1.0.0" : version, newer, notes,
+                        url, "update".equals(kind) ? url : null, 12345678);
+            }, Executors.newSingleThreadExecutor());
+            try {
+                runOnMainSync(updates::check);
+                awaitFrame(540);
+                AlertDialog shown = (AlertDialog) field(updates, "dialog");
+                checkOnMain(() -> checkDialog(shown, kind, "error".equals(kind) || "update".equals(kind)));
+            } finally {
+                runOnMainSync(updates::close);
+            }
+        }
+        for (String entry : new String[]{"animationStyleButton", "previewButton"}) {
+            View open = (View) field(activity, entry);
+            runOnMainSync(open::performClick);
+            awaitFrame(450);
+            AlertDialog shown = (AlertDialog) field(activity, "activeDialog");
+            try {
+                checkOnMain(() -> {
+                    checkAction(shown.getButton(AlertDialog.BUTTON_POSITIVE), entry);
+                    if ("animationStyleButton".equals(entry))
+                        checkAction(shown.getButton(AlertDialog.BUTTON_NEGATIVE), "Cancel");
+                    View root = shown.getWindow().getDecorView();
+                    MaterialButtonToggleGroup states = findChild(root, MaterialButtonToggleGroup.class);
+                    if (states == null || states.getChildCount() != 3) throw new AssertionError("Missing states");
+                    for (int i = 0; i < 3; i++) checkAction(states.getChildAt(i), entry + " state " + i);
+                    View art = findChild(root, UnlockFaceAnimationView.class);
+                    Rect area = new Rect();
+                    if (art == null || !art.getGlobalVisibleRect(area) || area.height() < Ui.dp(activity, 88)
+                            || area.width() < Ui.dp(activity, 144)) throw new AssertionError(entry + " cropped " + area);
+                });
+            } finally {
+                runOnMainSync(shown::dismiss);
+            }
+        }
+    }
+
+    private void checkOnMain(Runnable assertion) throws Exception {
+        // Keep all view reads on the UI thread and propagate assertion failures to the runner.
+        FutureTask<Void> task = new FutureTask<>(assertion, null);
+        runOnMainSync(task);
+        task.get();
+    }
+
+    private static <T extends View> T findChild(View root, Class<T> type) {
+        if (type.isInstance(root)) return type.cast(root);
+        if (root instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                T child = findChild(group.getChildAt(i), type);
+                if (child != null) return child;
+            }
+        }
+        return null;
+    }
+
+    private static void checkDialog(AlertDialog dialog, String name, boolean linked) {
+        checkAction(dialog.getButton(AlertDialog.BUTTON_POSITIVE), name + " positive");
+        if (!"current".equals(name)) {
+            checkAction(dialog.getButton(AlertDialog.BUTTON_NEGATIVE), name + " negative");
+        }
+        if (linked) {
+            checkAction(dialog.findViewById(R.id.release_page), name + " link");
+        } else if ("current".equals(name)) {
+            checkAction(dialog.getButton(AlertDialog.BUTTON_NEUTRAL), name + " link");
+        }
+        TextView message = dialog.findViewById(android.R.id.message);
+        Rect area = new Rect();
+        if (message == null || !message.getGlobalVisibleRect(area) || area.height() < message.getLineHeight())
+            throw new AssertionError(name + " message has no readable line");
+    }
+
+    private static void checkAction(View action, String name) {
+        Rect visible = new Rect();
+        if (action == null || !action.isClickable() || !action.getGlobalVisibleRect(visible)
+                || visible.height() + 1 < action.getHeight() || visible.width() + 1 < action.getWidth()) {
+            throw new AssertionError(name + " clipped " + visible);
+        }
+        if (action instanceof TextView label && label.getLayout().getLineCount() > 0
+                && label.getLayout().getEllipsisCount(0) > 0) throw new AssertionError(name + " truncated");
     }
 
     private void reviewNativeOverlay(Activity activity) throws Exception {

@@ -59,8 +59,8 @@ final class GitHubUpdates {
             throws IOException, JSONException {
         if (handle != null && handle.isCancelled()) throw new InterruptedIOException("Update check cancelled");
         HttpURLConnection connection = (HttpURLConnection) new URL(apiUrl).openConnection();
-        if (handle != null) handle.attach(connection);
         try {
+            if (handle != null) handle.attach(connection);
             connection.setConnectTimeout(TIMEOUT_MS);
             connection.setReadTimeout(TIMEOUT_MS);
             connection.setInstanceFollowRedirects(false);
@@ -183,9 +183,10 @@ final class GitHubUpdates {
         private final AtomicBoolean cancelled = new AtomicBoolean();
         private final AtomicReference<HttpURLConnection> connection = new AtomicReference<>();
 
-        void attach(HttpURLConnection active) {
+        void attach(HttpURLConnection active) throws InterruptedIOException {
             connection.set(active);
-            if (cancelled.get()) disconnect();
+            // Disconnecting an unopened URLConnection alone can still allow the first read to connect.
+            if (cancelled.get()) throw new InterruptedIOException("Update check cancelled");
         }
 
         void detach(HttpURLConnection active) {

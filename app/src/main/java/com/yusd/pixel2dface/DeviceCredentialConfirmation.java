@@ -25,7 +25,7 @@ final class DeviceCredentialConfirmation {
         Intent intent = activity.getSystemService(KeyguardManager.class)
                 .createConfirmDeviceCredentialIntent(title, null);
         if (intent == null) {
-            Toast.makeText(activity, "请先设置 PIN、图案或密码", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, "请先设置锁屏", Toast.LENGTH_SHORT).show();
             onRejected.run();
             return;
         }
@@ -33,9 +33,9 @@ final class DeviceCredentialConfirmation {
         rejected = onRejected;
         try {
             activity.startActivityForResult(intent, REQUEST_CREDENTIAL);
-        } catch (ActivityNotFoundException unavailable) {
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
             cancel();
-            Toast.makeText(activity, "无法验证身份", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, "身份验证启动失败", Toast.LENGTH_LONG).show();
             onRejected.run();
         }
     }

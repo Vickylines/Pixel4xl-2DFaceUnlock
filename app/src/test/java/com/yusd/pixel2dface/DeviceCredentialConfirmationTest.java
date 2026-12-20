@@ -72,6 +72,25 @@ public final class DeviceCredentialConfirmationTest {
         }
     }
 
+    public static final class RestrictedActivity extends Activity {
+        @Override public void startActivityForResult(Intent intent, int code) {
+            throw new SecurityException("challenge unavailable");
+        }
+    }
+
+    @Test public void blockedChallengeRejectsOnceWithoutLeavingPendingWork() {
+        try (ActivityController<RestrictedActivity> task =
+                Robolectric.buildActivity(RestrictedActivity.class).setup()) {
+            DeviceCredentialConfirmation confirmation = new DeviceCredentialConfirmation(task.get());
+            AtomicInteger denied = new AtomicInteger();
+            confirmation.request("Confirm", () -> fail("blocked launch"), denied::incrementAndGet);
+            assertFalse(confirmation.isPending());
+            assertEquals(1, denied.get());
+            confirmation.onActivityResult(201, Activity.RESULT_OK);
+            assertEquals(1, denied.get());
+        }
+    }
+
     @Test public void missingCredentialOrLostPendingActionCannotAuthorizeMutation() {
         try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).setup()) {
             Activity activity = controller.get();

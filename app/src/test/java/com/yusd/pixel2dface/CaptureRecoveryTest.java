@@ -61,6 +61,55 @@ public final class CaptureRecoveryTest {
         }
     }
 
+    @Test public void doubleTapCannotLaunchTwoSettingsWindowsOrTwoRestarts() {
+        try (ActivityController<FaceCaptureActivity> controller = capture()) {
+            FaceCaptureActivity activity = controller.get();
+            assertEquals("android.content.pm.action.REQUEST_PERMISSIONS",
+                    shadowOf(activity).getNextStartedActivityForResult().intent.getAction());
+            deny(activity);
+            View retry = find(activity.getWindow().getDecorView(), "授权相机");
+            retry.performClick();
+            retry.performClick();
+            int request = shadowOf(activity).getNextStartedActivityForResult().requestCode;
+            assertNull(shadowOf(activity).getNextStartedActivityForResult());
+            activity.onActivityResult(request, Activity.RESULT_CANCELED, null);
+            retry.performClick();
+            assertNotNull(shadowOf(activity).getNextStartedActivityForResult());
+            shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.CAMERA);
+            activity.onActivityResult(request, Activity.RESULT_CANCELED, null);
+            activity.onActivityResult(request, Activity.RESULT_CANCELED, null);
+            Intent forwarded = shadowOf(activity).getNextStartedActivityForResult().intent;
+            assertEquals(Intent.FLAG_ACTIVITY_FORWARD_RESULT, forwarded.getFlags());
+            assertNull(shadowOf(activity).getNextStartedActivityForResult());
+        }
+    }
+
+    @Test public void blockedSettingsLeavesRetryAndBackUsable() {
+        try (ActivityController<RestrictedActivity> task =
+                Robolectric.buildActivity(RestrictedActivity.class).setup()) {
+            RestrictedActivity activity = task.get();
+            deny(activity);
+            View retry = find(activity.getWindow().getDecorView(), "授权相机");
+            retry.performClick();
+            retry.performClick();
+            assertEquals(2, activity.blocked);
+            assertFalse(activity.isFinishing());
+            find(activity.getWindow().getDecorView(), "返回").performClick();
+            assertTrue(activity.isFinishing());
+        }
+    }
+
+    public static final class RestrictedActivity extends FaceCaptureActivity {
+        int blocked;
+        @Override public void startActivityForResult(Intent intent, int code) {
+            if (android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS.equals(intent.getAction())) {
+                blocked++;
+                throw new SecurityException("profile restriction");
+            }
+            super.startActivityForResult(intent, code);
+        }
+    }
+
     @Test public void restoredResultDoesNotRestartCameraOrReuseEnrollmentAuthorization() {
         Bundle state = new Bundle();
         state.putBoolean("showing_result", true);
@@ -76,6 +125,22 @@ public final class CaptureRecoveryTest {
             assertNull(org.robolectric.util.ReflectionHelpers.getField(activity, "camera"));
             find(activity.getWindow().getDecorView(), "完成").performClick();
             assertTrue(activity.isFinishing());
+        }
+    }
+
+    @Test public void successfulTestOffersAnotherTestInsteadOfAnErrorRetry() {
+        Bundle state = new Bundle();
+        state.putBoolean("showing_result", true);
+        state.putBoolean("result_success", true);
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.CAMERA);
+        Intent intent = new Intent(RuntimeEnvironment.getApplication(), FaceCaptureActivity.class)
+                .putExtra(Constants.EXTRA_MODE, Constants.MODE_TEST);
+        try (ActivityController<FaceCaptureActivity> task =
+                Robolectric.buildActivity(FaceCaptureActivity.class, intent).create(state).start().resume()) {
+            View root = task.get().getWindow().getDecorView();
+            assertNotNull(find(root, "识别成功"));
+            assertNull(find(root, "重试"));
+            assertNotNull(find(root, "再测一次"));
         }
     }
 
