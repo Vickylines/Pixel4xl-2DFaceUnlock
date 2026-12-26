@@ -47,23 +47,15 @@ final class FrameInspection {
         StringBuilder log = new StringBuilder();
         tap("step-0");
         int start = time();
-        tap("measure");
+        begin("measure");
         SystemClock.sleep(180);
-        check(!onUi(() -> find("time").isEnabled()), "recording locks seek");
         tap("measure");
         check(time() == start && onUi(() -> find("time").isEnabled()), "cancel restores position");
 
         for (int i=0; i<AnimationStyle.COUNT; i++) {
             tap("style-" + i);
-            tap("measure");
-            long timeout = SystemClock.elapsedRealtime() + 100_000;
-            while (!onUi(() -> activity.activeReport() != null && activity.activeReport().isShowing())) {
-                if (SystemClock.elapsedRealtime() > timeout || onUi(() -> find("time").isEnabled())) {
-                    capture("report-error");
-                    throw new AssertionError("Missing frame report at " + time());
-                }
-                SystemClock.sleep(160);
-            }
+            begin("measure");
+            waitForReport();
             SystemClock.sleep(450);
             capture("report-" + i);
             ShowcaseInspection.checkLabels(activity.activeReport().getWindow().getDecorView());
@@ -121,7 +113,7 @@ final class FrameInspection {
             tap("measure");
             if (i == AnimationStyle.COUNT - 1) {
                 int previous = time();
-                tap("measure-again");
+                begin("measure-again");
                 SystemClock.sleep(250);
                 recreate();
                 check(onUi(() -> activity.activeReport() == null && find("time").isEnabled()),
@@ -137,6 +129,36 @@ final class FrameInspection {
                     .append(", JSON saved and position recalled.\n");
         }
         return log.toString();
+    }
+
+    // On software rendering a continuous animation can keep the looper busy until the final draw.
+    // Observe the lock before yielding the UI thread, without waiting for an idle animation.
+    private void begin(String tag) throws Exception {
+        onUi(() -> {
+            check(find(tag).performClick(), "start " + tag);
+            check(!activity.getWindow().getDecorView().findViewWithTag("time").isEnabled(), "recording locks seek");
+            return null;
+        });
+    }
+
+    private enum Playback { MEASURING, COMPLETE, STOPPED }
+
+    private void waitForReport() throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 100_000;
+        while (true) {
+            Playback state = onUi(() -> {
+                FrameReport report = activity.activeReport();
+                if (report != null && report.isShowing()) return Playback.COMPLETE;
+                View seek = activity.getWindow().getDecorView().findViewWithTag("time");
+                return seek.isEnabled() ? Playback.STOPPED : Playback.MEASURING;
+            });
+            if (state == Playback.COMPLETE) return;
+            if (state == Playback.STOPPED || SystemClock.elapsedRealtime() > deadline) {
+                capture("report-error");
+                throw new AssertionError("Missing frame report at " + time() + " (" + state + ")");
+            }
+            SystemClock.sleep(160);
+        }
     }
 
     private void key(int code) throws Exception {

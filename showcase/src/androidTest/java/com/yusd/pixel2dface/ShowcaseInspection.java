@@ -112,7 +112,7 @@ public final class ShowcaseInspection extends Instrumentation {
             result.putString("stream", "PASS: four styles, play, pause, drag, position retention, swipe and tap retry, success, zero permissions and providers.\n" + metrics);
             status = Activity.RESULT_OK;
         } catch (Throwable e) {
-            result.putString("stream", "FAIL: " + e + "\n");
+            result.putString("stream", "FAIL: " + android.util.Log.getStackTraceString(e) + "\n");
         } finally {
             if (activity != null) runOnMainSync(() -> activity.finish());
             finish(status, result);
