@@ -29,8 +29,10 @@ jobs:
         include:
           - api: 29
             options: '--compact'
+            gpu: swiftshader
           - api: 35
             options: ''
+            gpu: lavapipe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,11 +54,12 @@ jobs:
           target: default
           profile: pixel_5
           disable-animations: false
-          emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-front none -camera-back none
+          emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu ${{ matrix.gpu }} -camera-front none -camera-back none
           script: |
             adb -s emulator-5554 install -r showcase/build/outputs/apk/debug/showcase-debug.apk
             adb -s emulator-5554 install -r showcase/build/outputs/apk/androidTest/debug/showcase-debug-androidTest.apk
-            python3 tools/record_motion.py --serial emulator-5554 --measure ${{ matrix.options }}
+            python3 tools/record_motion.py --serial emulator-5554 ${{ matrix.options }}
+            python3 tools/record_motion.py --serial emulator-5554 --measure-only ${{ matrix.options }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.api == 35
         with:
@@ -85,6 +88,7 @@ jobs:
           name: Frame-checks-API-${{ matrix.api }}
           path: |
             showcase/build/measurements
+            showcase/build/motion.html
             showcase/build/test-results/testDebugUnitTest/*.xml
             showcase/build/reports/lint-results-release.*
           if-no-files-found: ignore

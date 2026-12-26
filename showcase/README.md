@@ -74,7 +74,7 @@ adb shell am instrument -w com.yusd.pixel2dface.showcase.test/com.yusd.pixel2dfa
 python tools/record_motion.py --serial emulator-5554
 ```
 
-追加 `--measure` 可以同时生成窗口耗时 JSON、报告截图与测试结果，位于输出网页旁的 `measurements` 目录。小屏测试使用 `--compact`。
+追加 `--measure` 会在网页生成后启动独立进程，测量窗口耗时并导出 JSON、报告截图和测试结果，位于输出网页旁的 `measurements` 目录。单独测量可用 `--measure-only`，小屏测试加 `--compact`。
 
 脚本先运行原生交互测试，再从演示应用缓存取出 213 张 1360 × 976 的四格画面。JDK 17 将它们打包到 `showcase/build/motion.html`。已经有原始画面时也可单独执行导出。
 
