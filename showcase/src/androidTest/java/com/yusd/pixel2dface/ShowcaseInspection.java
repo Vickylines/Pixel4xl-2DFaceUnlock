@@ -1,0 +1,176 @@
+package com.yusd.pixel2dface;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.MotionEvent;
+import android.animation.ValueAnimator;
+import java.util.concurrent.FutureTask;
+import android.widget.SeekBar;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.Arrays;
+
+/** Exercises the actual packaged demo on an emulator with no lock-screen module installed. */
+public final class ShowcaseInspection extends Instrumentation {
+    private ShowcaseActivity activity;
+    private boolean export;
+
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        export = args != null && "true".equals(args.getString("exportFrames"));
+        start();
+    }
+
+    @Override public void onStart() {
+        Bundle result = new Bundle();
+        int status = Activity.RESULT_CANCELED;
+        try {
+            PackageInfo info = getTargetContext().getPackageManager().getPackageInfo(
+                    getTargetContext().getPackageName(), PackageManager.GET_PERMISSIONS | PackageManager.GET_PROVIDERS);
+            require(info.requestedPermissions == null || info.requestedPermissions.length == 0, "Unexpected permission");
+            require(info.providers == null || info.providers.length == 0, "Unexpected provider");
+            activity = (ShowcaseActivity) startActivitySync(new Intent(getTargetContext(), ShowcaseActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            waitForIdleSync();
+            tap("step-0");
+            int time = position();
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                tap("play");
+                SystemClock.sleep(180);
+                tap("play");
+                require(position() > time, "Play did not advance");
+                tap("step-0");
+            }
+            swipe("time", .33f, .5f, .65f, .5f);
+            require(position() > DemoTimeline.RETRY && position() < DemoTimeline.SUCCESS, "Seek");
+            tap("step-0");
+            for (int i = 0; i < AnimationStyle.COUNT; i++) {
+                tap("style-" + i);
+                require(find("style-" + i).isSelected(), "Selection " + i);
+                require(position() == time, "Changing style changed the time");
+                require(find("stage").getContentDescription().toString().contains(
+                        AnimationStyle.name(AnimationStyle.at(i))), "Selected style label");
+            }
+            tap("style-0");
+            capture("scan");
+            tap("step-1");
+            require(find("stage").getContentDescription().toString().contains("上滑重试"), "Retry hint");
+            capture("failure");
+            swipe("stage", .50f, .65f, .50f, .24f);
+            require(position() >= DemoTimeline.RETRY, "Swipe to retry");
+            tap("step-1");
+            tap("stage");
+            require(position() >= DemoTimeline.RETRY, "Accessible retry action");
+            tap("step-3");
+            capture("success");
+            require(find("stage").getContentDescription().toString().contains("成功"), "Success state");
+            tap("style-1");
+            tap("step-0");
+            capture("island");
+            if (export) exportFrames();
+            result.putString("stream", "PASS: four styles, play, pause, drag, position retention, swipe and tap retry, success, zero permissions and providers.\n");
+            status = Activity.RESULT_OK;
+        } catch (Throwable e) {
+            result.putString("stream", "FAIL: " + e + "\n");
+        } finally {
+            if (activity != null) runOnMainSync(() -> activity.finish());
+            finish(status, result);
+        }
+    }
+
+    private View find(String tag) { return activity.getWindow().getDecorView().findViewWithTag(tag); }
+    private void tap(String tag) {
+        runOnMainSync(() -> find(tag).performClick());
+        waitForIdleSync();
+    }
+
+    private int position() throws Exception {
+        FutureTask<Integer> task = new FutureTask<>(() -> ((SeekBar)find("time")).getProgress());
+        runOnMainSync(task);
+        return task.get();
+    }
+
+    private void swipe(String tag, float x0, float y0, float x1, float y1) {
+        int[] point = new int[2];
+        View target = find(tag);
+        runOnMainSync(() -> target.getLocationOnScreen(point));
+        long start = SystemClock.uptimeMillis();
+        for (int i = 0; i <= 8; i++) {
+            int action = i == 0 ? MotionEvent.ACTION_DOWN : i == 8 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+            MotionEvent touch = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action,
+                    point[0] + (x0 + (x1 - x0) * i / 8) * target.getWidth(),
+                    point[1] + (y0 + (y1 - y0) * i / 8) * target.getHeight(), 0);
+            sendPointerSync(touch);
+            touch.recycle();
+            SystemClock.sleep(18);
+        }
+        waitForIdleSync();
+    }
+
+    private void capture(String name) throws Exception {
+        SystemClock.sleep(320);
+        Bitmap shot = getUiAutomation().takeScreenshot();
+        write(shot, name + ".png");
+        shot.recycle();
+    }
+
+    // Sample the same production renderer at fixed positions. Exporting is an
+    // opt-in test operation and is never packaged into the user-facing APK.
+    private void exportFrames() throws Exception {
+        int w = 680, h = 488;
+        MotionStage[] stages = new MotionStage[4];
+        runOnMainSync(() -> {
+            for (int i = 0; i < 4; i++) {
+                stages[i] = new MotionStage(activity);
+                stages[i].layout(0, 0, w, h);
+            }
+        });
+        Bitmap frame = Bitmap.createBitmap(w * 2, h * 2, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(frame);
+        int[] first = new int[4];
+        boolean[] varied = new boolean[4];
+        int[] row = new int[w];
+        for (int n = 0; n < 213; n++) {
+            int ms = Math.round(n * 1000f / 30);
+            runOnMainSync(() -> {
+                for (int i = 0; i < 4; i++) {
+                    stages[i].update(AnimationStyle.at(i), ms, true);
+                    int saved = canvas.save();
+                    canvas.translate((i % 2) * w, (i / 2) * h);
+                    canvas.clipRect(0, 0, w, h);
+                    stages[i].draw(canvas);
+                    canvas.restoreToCount(saved);
+                }
+            });
+            if (n % 7 == 0) for (int i = 0; i < 4; i++) {
+                frame.getPixels(row, 0, w, i % 2 * w, i / 2 * h + h / 2, w, 1);
+                int hash = Arrays.hashCode(row);
+                if (n == 0) first[i] = hash;
+                if (first[i] != hash) varied[i] = true;
+            }
+            write(frame, "frame-" + n + ".png");
+        }
+        for (int i = 0; i < 4; i++) require(varied[i], "Static frame export for style " + i);
+        frame.recycle();
+    }
+
+    private void write(Bitmap bitmap, String name) throws Exception {
+        File folder = new File(getTargetContext().getCacheDir(), "motion");
+        if (!folder.isDirectory()) require(folder.mkdir(), "Frame directory");
+        try (FileOutputStream output = new FileOutputStream(new File(folder, name))) {
+            require(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output), name);
+        }
+    }
+
+    private static void require(boolean valid, String message) {
+        if (!valid) throw new AssertionError(message);
+    }
+}

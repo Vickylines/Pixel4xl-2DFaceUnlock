@@ -46,7 +46,8 @@ public final class ConfigProvider extends ContentProvider {
             String compatibility = buildCompatibilityReport(extras);
             int version = moduleVersion(extras);
             String build = moduleBuild(extras, version);
-            result.putBoolean("ok", HookRuntimeStore.heartbeat(getContext(), compatibility, version, build));
+            result.putBoolean("ok", HookRuntimeStore.heartbeat(getContext(), compatibility, version, build,
+                    capabilities(extras)));
             return result;
         }
         if ("authorize_unlock".equals(method) && getContext() != null) {
@@ -63,6 +64,18 @@ public final class ConfigProvider extends ContentProvider {
         if (arg != null || (extras != null && !extras.isEmpty())) {
             throw new IllegalArgumentException("State has no arguments");
         }
+    }
+
+    // Missing fields in legacy reports mean "unknown", not a disabled capability.
+    private static int capabilities(Bundle extras) {
+        if (extras == null || !extras.containsKey("wake_method") || !extras.containsKey("power_broadcast")
+                || !extras.containsKey("native_overlay") || !extras.containsKey("occlusion_guard")) {
+            return ConnectionReport.UNKNOWN;
+        }
+        return (extras.getBoolean("wake_method") ? ConnectionReport.WAKE : 0)
+                | (extras.getBoolean("power_broadcast") ? ConnectionReport.BROADCAST : 0)
+                | (extras.getBoolean("native_overlay") ? ConnectionReport.OVERLAY : 0)
+                | (extras.getBoolean("occlusion_guard") ? ConnectionReport.CAMERA_HOST : 0);
     }
 
     private static String buildCompatibilityReport(Bundle extras) {

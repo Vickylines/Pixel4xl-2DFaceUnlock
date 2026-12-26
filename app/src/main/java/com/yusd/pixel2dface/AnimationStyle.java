@@ -18,6 +18,24 @@ final class AnimationStyle {
         return 0;
     }
 
+    static long cycle(int style) {
+        return switch (style) {
+            case ISLAND -> IslandMotion.CYCLE_MS;
+            case FOCUS -> FocusMotion.CYCLE_MS;
+            case PADLOCK -> PadlockGlyph.CYCLE_MS;
+            default -> FaceHalo.CYCLE_MS;
+        };
+    }
+
+    static long successDuration(int style, float age, float phase) {
+        return switch (style) {
+            case ISLAND -> IslandMotion.resultDuration(age);
+            case FOCUS -> FocusMotion.resultDuration(phase, false);
+            case PADLOCK -> PadlockGlyph.DURATION_MS;
+            default -> FaceHalo.RESULT_MS;
+        };
+    }
+
     static int normalize(int value) { return at(positionOf(value)); }
     static String name(int style) { return NAMES[positionOf(style)]; }
 }

@@ -145,18 +145,11 @@ public final class UnlockFaceAnimationView extends View {
         return visualStyle == AnimationStyle.ISLAND ? motionDelay(135) : 275;
     }
 
-    long scanCycleMs() {
-        if (visualStyle == AnimationStyle.ISLAND) return IslandMotion.CYCLE_MS;
-        if (visualStyle == AnimationStyle.PADLOCK) return PadlockGlyph.CYCLE_MS;
-        return visualStyle == AnimationStyle.FACE ? FaceHalo.CYCLE_MS : FocusMotion.CYCLE_MS;
-    }
+    long scanCycleMs() { return AnimationStyle.cycle(visualStyle); }
 
     long resultDuration() {
         if (state == FAILURE) return FocusMotion.FAILURE_DURATION_MS;
-        if (visualStyle == AnimationStyle.FACE) return FaceHalo.RESULT_MS;
-        if (visualStyle == AnimationStyle.ISLAND) return IslandMotion.resultDuration(outcomeAge);
-        if (visualStyle == AnimationStyle.PADLOCK) return PadlockGlyph.DURATION_MS;
-        return FocusMotion.resultDuration(outcomePhase,false);
+        return AnimationStyle.successDuration(visualStyle, outcomeAge, outcomePhase);
     }
 
     private float transitionProgress() {

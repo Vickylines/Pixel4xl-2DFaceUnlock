@@ -159,6 +159,98 @@ public final class SettingsStatusTest {
         }
     }
 
+    private Bundle currentReport() {
+        Bundle report = new Bundle();
+        report.putInt("module_version", BuildConfig.VERSION_CODE);
+        report.putString("module_build", BuildConfig.MODULE_BUILD);
+        report.putString("platform", "PRIVATE_TEST_PLATFORM");
+        report.putString("authentication_adapter", "PRIVATE_TEST_ADAPTER");
+        report.putBoolean("wake_method", true);
+        report.putBoolean("power_broadcast", true);
+        report.putBoolean("native_overlay", true);
+        report.putBoolean("occlusion_guard", true);
+        return report;
+    }
+
+    @Test public void runtimeChecksRefreshAndCopyOnlyTheDisplayedStatus() throws Exception {
+        Bundle report = currentReport();
+        assertTrue(provider.call("heartbeat", null, report).getBoolean("ok"));
+        try (ActivityController<MainActivity> task = Robolectric.buildActivity(MainActivity.class).setup()) {
+            drain();
+            assertTrue(findAbout(task.get().getWindow().getDecorView()).performClick());
+            shadowOf(Looper.getMainLooper()).idle();
+            AlertDialog about = (AlertDialog) ShadowDialog.getLatestDialog();
+            assertTrue(about.getButton(AlertDialog.BUTTON_NEUTRAL).performClick());
+            shadowOf(Looper.getMainLooper()).idle();
+            AlertDialog checks = (AlertDialog) ShadowDialog.getLatestDialog();
+            TextView message = checks.findViewById(android.R.id.message);
+            assertTrue(message.getText().toString().contains("回调和广播"));
+            assertFalse(message.getText().toString().contains("PRIVATE_TEST"));
+            report.putBoolean("wake_method", false);
+            assertTrue(provider.call("heartbeat", null, report).getBoolean("ok"));
+            View refresh = checks.findViewById(R.id.refresh_report);
+            assertTrue(refresh.performClick());
+            assertFalse(checks.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
+            drain();
+            assertTrue(refresh.isEnabled());
+            assertTrue(message.getText().toString().contains("系统广播"));
+            String displayed = message.getText().toString();
+            assertFalse(displayed.contains(BuildConfig.MODULE_BUILD));
+            assertTrue(checks.getButton(AlertDialog.BUTTON_POSITIVE).performClick());
+            shadowOf(Looper.getMainLooper()).idle();
+            android.content.ClipboardManager clipboard = context.getSystemService(android.content.ClipboardManager.class);
+            assertEquals(displayed, clipboard.getPrimaryClip().getItemAt(0).getText().toString());
+        }
+    }
+
+    @Test public void partialReportsAndRebootsDoNotReusePriorCapabilityBits() {
+        Bundle report = currentReport();
+        assertTrue(provider.call("heartbeat", null, report).getBoolean("ok"));
+        assertEquals(ConnectionReport.ALL, HookRuntimeStore.runtimeVersion(context).capabilities);
+        report.remove("wake_method");
+        assertTrue(provider.call("heartbeat", null, report).getBoolean("ok"));
+        assertEquals(ConnectionReport.UNKNOWN, HookRuntimeStore.runtimeVersion(context).capabilities);
+        assertTrue(provider.call("heartbeat", null, currentReport()).getBoolean("ok"));
+        Settings.Global.putInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, 9);
+        assertEquals(ConnectionReport.UNKNOWN, HookRuntimeStore.runtimeVersion(context).capabilities);
+    }
+
+    @Test public void repeatedIdenticalReportsSkipAllThreeDurableRewrites() {
+        Bundle report = currentReport();
+        assertTrue(provider.call("heartbeat", null, report).getBoolean("ok"));
+        java.io.File[] files = {
+            new java.io.File(context.getFilesDir(), "hook.version"),
+            new java.io.File(context.getFilesDir(), "hook.compatibility"),
+            new java.io.File(context.getFilesDir(), "hook.heartbeat")
+        };
+        for (java.io.File file : files) assertTrue(file.setLastModified(1234000));
+        assertTrue(provider.call("heartbeat", null, report).getBoolean("ok"));
+        for (java.io.File file : files) assertEquals(1234000, file.lastModified());
+        report.putBoolean("native_overlay", false);
+        assertTrue(provider.call("heartbeat", null, report).getBoolean("ok"));
+        for (java.io.File file : files) assertNotEquals(1234000, file.lastModified());
+    }
+
+    @Test public void freshHeartbeatReplacesOversizedRuntimeReports() throws Exception {
+        for (String name : new String[]{"hook.heartbeat", "hook.version", "hook.compatibility"}) {
+            AtomicStoreFiles.writeText(new java.io.File(context.getFilesDir(), name), "x".repeat(2049), 2049);
+        }
+        assertTrue(provider.call("heartbeat", null, currentReport()).getBoolean("ok"));
+        assertEquals(ConnectionReport.ALL, HookRuntimeStore.runtimeVersion(context).capabilities);
+        assertTrue(HookRuntimeStore.heartbeat(context) > 0);
+        assertTrue(HookRuntimeStore.compatibility(context).contains("PRIVATE_TEST"));
+    }
+
+    @Test public void legacyBuildRecordsLoadWithoutInferringSupport() throws Exception {
+        java.io.File file = new java.io.File(context.getFilesDir(), "hook.version");
+        AtomicStoreFiles.writeText(file, "8:" + BuildConfig.VERSION_CODE + ":" + BuildConfig.MODULE_BUILD, 64);
+        HookRuntimeStore.RuntimeVersion current = HookRuntimeStore.runtimeVersion(context);
+        assertTrue(current.matchesInstalled());
+        assertEquals(ConnectionReport.UNKNOWN, current.capabilities);
+        AtomicStoreFiles.writeText(file, "8:" + BuildConfig.VERSION_CODE, 64);
+        assertFalse(HookRuntimeStore.runtimeVersion(context).matchesInstalled());
+    }
+
     private static String diagnostics() throws Exception {
         try (ActivityController<MainActivity> task = Robolectric.buildActivity(MainActivity.class).setup()) {
             drain();

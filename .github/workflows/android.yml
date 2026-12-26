@@ -30,7 +30,7 @@ jobs:
         run: python3 -B -m unittest discover -s tools -p test_restore_legacy_enrollment.py -v
 
       - name: Build and lint
-        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease :app:lintRelease :app:assembleDebugAndroidTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease :app:lintRelease :app:assembleDebugAndroidTest :showcase:testDebugUnitTest :showcase:lintRelease :showcase:assembleRelease :showcase:assembleDebugAndroidTest --no-daemon
 
       - name: Build standalone validation app and device tests
         run: ./gradlew :app:assembleValidation :app:assembleValidationAndroidTest -Pvalidation --no-daemon
@@ -50,4 +50,6 @@ jobs:
           path: |
             app/build/test-results/testDebugUnitTest/*.xml
             app/build/reports/lint-results-release.*
+            showcase/build/test-results/testDebugUnitTest/*.xml
+            showcase/build/reports/lint-results-release.*
           if-no-files-found: warn

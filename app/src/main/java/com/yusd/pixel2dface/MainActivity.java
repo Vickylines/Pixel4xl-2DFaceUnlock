@@ -4,6 +4,8 @@ import android.Manifest;
 import android.app.KeyguardManager;
 import android.app.admin.DevicePolicyManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -260,6 +262,12 @@ public final class MainActivity extends ComponentActivity {
                         activeDialog.setMessage(diagnosticsDetails());
                         refresh.setEnabled(true);
                     }
+                    View report = activeDialog.findViewById(R.id.refresh_report);
+                    if (report != null) {
+                        activeDialog.setMessage(connectionReport());
+                        report.setEnabled(true);
+                        activeDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                    }
                 }
                 setControlsEnabled(!saving && !openingCapture && !credentials.isPending());
             });
@@ -360,19 +368,51 @@ public final class MainActivity extends ComponentActivity {
                 : updatePending() ? "重启手机后生效" : "模块已连接";
         return status + "\n" + version;
     }
-    private void showDiagnostics() {
+    private MaterialButton refreshButton(int id) {
         MaterialButton refresh = Ui.iconButton(this, "刷新", R.drawable.ic_refresh);
-        refresh.setId(R.id.refresh_connection);
+        refresh.setId(id);
         refresh.setOnClickListener(button -> {
             button.setEnabled(false);
+            if (id == R.id.refresh_report) activeDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
             refreshState();
         });
-        showDialog(new MaterialAlertDialogBuilder(this)
-                .setCustomTitle(Ui.dialogTitle(this, "连接与关于", refresh))
+        return refresh;
+    }
+
+    private void showDiagnostics() {
+        MaterialAlertDialogBuilder about = new MaterialAlertDialogBuilder(this)
+                .setCustomTitle(Ui.dialogTitle(this, "连接与关于", refreshButton(R.id.refresh_connection)))
                 .setMessage(diagnosticsDetails())
                 .setNegativeButton("检查更新", (dialog, which) -> updates.check())
-                .setPositiveButton("完成", null));
+                .setPositiveButton("完成", null);
+        if (!VALIDATION) about.setNeutralButton("运行检查", (dialog, which) -> showConnectionReport());
+        showDialog(about);
     }
+
+    private String connectionReport() {
+        if (displayedState == null) return "正在读取系统状态…";
+        return ConnectionReport.describe(android.os.Build.VERSION.SDK_INT, connectedThisBoot(), runtime,
+                deviceSecure(), cameraGranted());
+    }
+
+    private void showConnectionReport() {
+        showDialog(new MaterialAlertDialogBuilder(this)
+                .setCustomTitle(Ui.dialogTitle(this, "运行检查", refreshButton(R.id.refresh_report)))
+                .setMessage(connectionReport())
+                .setNegativeButton("返回", (dialog, which) -> showDiagnostics())
+                .setPositiveButton("复制摘要", (dialog, which) -> {
+                    // Copy exactly what is visible. The report never contains a template or a raw log.
+                    TextView message = ((AlertDialog) dialog).findViewById(android.R.id.message);
+                    getSystemService(ClipboardManager.class).setPrimaryClip(
+                            ClipData.newPlainText("2D 人脸解锁运行检查", message.getText().toString()));
+                    if (android.os.Build.VERSION.SDK_INT < 33) {
+                        Snackbar.make(primaryButton, "已复制运行摘要", Snackbar.LENGTH_SHORT).show();
+                    }
+                }));
+        if (activeDialog != null && displayedState == null)
+            activeDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+    }
+
     private void showDialog(MaterialAlertDialogBuilder builder) {
         if (isFinishing() || isDestroyed()) return;
         if (activeDialog != null) activeDialog.dismiss();

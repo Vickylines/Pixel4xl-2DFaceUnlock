@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Pixel2DFaceUnlock"
-include(":app")
+include(":app", ":showcase")

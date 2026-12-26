@@ -23,6 +23,10 @@ final class HookRuntimeStore {
     }
 
     static boolean heartbeat(Context context, String compatibility, int moduleVersion, String build) {
+        return heartbeat(context, compatibility, moduleVersion, build, ConnectionReport.UNKNOWN);
+    }
+
+    static boolean heartbeat(Context context, String compatibility, int moduleVersion, String build, int capabilities) {
         if (compatibility != null
                 && compatibility.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
                 > MAX_COMPATIBILITY_BYTES) return false;
@@ -30,22 +34,39 @@ final class HookRuntimeStore {
             long now = System.currentTimeMillis();
             File file = new File(directory, HEARTBEAT_FILE);
             long previous = heartbeatTimestamp(directory);
-            // Use the current directory's durable timestamp rather than process-global
-            // state, which could skip publication for another context or recovered file.
-            if (compatibility != null || previous <= 0L || now < previous
-                    || now - previous >= 30_000L) {
-                AtomicStoreFiles.writeText(file, Long.toString(now), 32);
-            }
+            // A typed report is tied to the same boot and build as the runtime
+            // version. Older two- and three-field records remain readable.
+            boolean changed = false;
             if (compatibility != null && !compatibility.trim().isEmpty()) {
-                AtomicStoreFiles.writeText(new File(directory, COMPATIBILITY_FILE),
-                        compatibility.trim(), MAX_COMPATIBILITY_BYTES);
+                changed = publishIfChanged(directory, COMPATIBILITY_FILE, compatibility.trim(), MAX_COMPATIBILITY_BYTES);
             }
             if (moduleVersion >= 0) {
-                AtomicStoreFiles.writeText(new File(directory, VERSION_FILE),
-                        bootCount(context) + ":" + moduleVersion + ":" + build, 64);
+                String record = bootCount(context) + ":" + moduleVersion + ":" + build;
+                if (capabilities != ConnectionReport.UNKNOWN) record += ":" + capabilities;
+                changed |= publishIfChanged(directory, VERSION_FILE, record, 64);
+            }
+            if (changed || previous <= 0L || now < previous || now - previous >= 30_000L) {
+                AtomicStoreFiles.writeText(file, Long.toString(now), 32);
             }
             return true;
         });
+    }
+
+    private static boolean publishIfChanged(File directory, String name, String value, int limit) throws IOException {
+        File file = new File(directory, name);
+        if (value.equals(readStatus(file, limit))) return false;
+        AtomicStoreFiles.writeText(file, value, limit);
+        return true;
+    }
+
+    // Reports are disposable. An oversized legacy file must not block the
+    // next valid publication. I/O errors still propagate to the transaction.
+    private static String readStatus(File file, int limit) throws IOException {
+        try {
+            return AtomicStoreFiles.readText(file, limit);
+        } catch (AtomicStoreFiles.CorruptDataException oversized) {
+            return null;
+        }
     }
 
     /** A legacy report proves a connection but cannot identify code from a same-version rebuild. */
@@ -53,10 +74,16 @@ final class HookRuntimeStore {
         static final RuntimeVersion UNKNOWN = new RuntimeVersion(0, "");
         final int code;
         private final String build;
+        final int capabilities;
 
         RuntimeVersion(int code, String build) {
+            this(code, build, ConnectionReport.UNKNOWN);
+        }
+
+        RuntimeVersion(int code, String build, int capabilities) {
             this.code = code;
             this.build = build;
+            this.capabilities = capabilities;
         }
 
         boolean matchesInstalled() {
@@ -69,13 +96,15 @@ final class HookRuntimeStore {
             String record = AtomicStoreFiles.readText(new File(directory, VERSION_FILE), 64);
             if (record == null) return RuntimeVersion.UNKNOWN;
             String[] fields = record.split(":", -1);
-            if (fields.length != 2 && fields.length != 3) return RuntimeVersion.UNKNOWN;
+            if (fields.length < 2 || fields.length > 4) return RuntimeVersion.UNKNOWN;
             try {
                 int boot = bootCount(context);
                 int code = Integer.parseInt(fields[1]);
                 if (boot < 0 || Integer.parseInt(fields[0]) != boot || code < 1)
                     return RuntimeVersion.UNKNOWN;
-                return new RuntimeVersion(code, fields.length == 3 ? fields[2] : "");
+                int capabilities = fields.length == 4 ? Integer.parseInt(fields[3]) : ConnectionReport.UNKNOWN;
+                if (capabilities < 0 || capabilities > ConnectionReport.ALL) capabilities = ConnectionReport.UNKNOWN;
+                return new RuntimeVersion(code, fields.length >= 3 ? fields[2] : "", capabilities);
             } catch (NumberFormatException invalidRecord) {
                 return RuntimeVersion.UNKNOWN;
             }
@@ -95,7 +124,7 @@ final class HookRuntimeStore {
     }
 
     private static long heartbeatTimestamp(File directory) throws IOException {
-        String value = AtomicStoreFiles.readText(new File(directory, HEARTBEAT_FILE), 32);
+        String value = readStatus(new File(directory, HEARTBEAT_FILE), 32);
         if (value == null) return 0L;
         try { return Math.max(0L, Long.parseLong(value.trim())); }
         catch (NumberFormatException error) { return 0L; }

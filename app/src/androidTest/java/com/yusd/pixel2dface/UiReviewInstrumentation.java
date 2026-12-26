@@ -54,11 +54,14 @@ public final class UiReviewInstrumentation extends Instrumentation {
         }
         try {
             if (Boolean.parseBoolean(arguments.getString("dialogReview", "false"))) {
+                if (!HookRuntimeStore.heartbeat(getTargetContext(), "UI_REVIEW_ONLY",
+                        BuildConfig.VERSION_CODE, BuildConfig.MODULE_BUILD, ConnectionReport.ALL))
+                    throw new AssertionError("Cannot publish the UI fixture");
                 MainActivity activity = (MainActivity) startActivitySync(new Intent(getTargetContext(),
                         MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 waitForIdleSync();
                 reviewDialogs(activity);
-                result.putString("result", "About, current, update, details, error and both gallery actions visible");
+                result.putString("result", "About, connection report, refresh, update dialogs and both gallery actions visible");
                 finish(Activity.RESULT_OK, result);
                 return;
             }
@@ -133,10 +136,41 @@ public final class UiReviewInstrumentation extends Instrumentation {
             checkOnMain(() -> {
                 checkAction(about.findViewById(R.id.refresh_connection), "Refresh");
                 checkDialog(about, "About", false);
+                checkAction(about.getButton(AlertDialog.BUTTON_NEUTRAL), "Connection report");
+                about.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
             });
         } finally {
             runOnMainSync(about::dismiss);
         }
+        awaitFrame(480);
+        AlertDialog report = (AlertDialog) field(activity, "activeDialog");
+        try {
+            checkOnMain(() -> {
+                checkDialog(report, "Runtime", false);
+                checkAction(report.findViewById(R.id.refresh_report), "Refresh report");
+                report.findViewById(R.id.refresh_report).performClick();
+            });
+            awaitFrame(540);
+            checkOnMain(() -> {
+                TextView message = report.findViewById(android.R.id.message);
+                String text = message.getText().toString();
+                if (!text.contains("回调和广播") || text.contains("UI_REVIEW_ONLY")
+                        || !report.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled())
+                    throw new AssertionError("Unexpected report after refresh");
+            });
+            try (FileOutputStream out = new FileOutputStream(new File(getTargetContext().getCacheDir(), "runtime.png"))) {
+                Bitmap shot = getUiAutomation().takeScreenshot();
+                shot.compress(Bitmap.CompressFormat.PNG, 100, out);
+                shot.recycle();
+            }
+            runOnMainSync(() -> report.getButton(AlertDialog.BUTTON_NEGATIVE).performClick());
+        } finally {
+            runOnMainSync(report::dismiss);
+        }
+        awaitFrame(400);
+        AlertDialog returned = (AlertDialog) field(activity, "activeDialog");
+        checkOnMain(() -> checkAction(returned.findViewById(R.id.refresh_connection), "Return to About"));
+        runOnMainSync(returned::dismiss);
         for (String kind : new String[]{"current", "update", "details", "error"}) {
             UpdateDialog updates = new UpdateDialog(activity, (version, handle) -> {
                 if ("error".equals(kind)) throw new SocketTimeoutException();

@@ -1,0 +1,48 @@
+plugins {
+    id "com.android.application"
+}
+
+// The demo compiles the real Canvas renderer. This allowlist excludes the
+// provider, camera stack, model, hooks, user settings and application manifest.
+def artwork = [
+    "AnimationStyle", "FaceHalo", "FocusCheckmark", "FocusFailure", "FocusGlyph",
+    "FocusMotion", "FocusRibbon", "FocusWeave", "HaloBand", "HaloPoints",
+    "IslandGlyph", "IslandLens", "IslandMotion", "IslandOrbit", "IslandScan",
+    "IslandSurface", "LockGlyph", "LockscreenStyleRenderer", "PadlockGlass",
+    "PadlockGlyph", "ResultGlyphs", "UnlockFaceAnimationView"
+]
+def rendererDir = layout.buildDirectory.dir("generated/renderer")
+def syncRenderer = tasks.register("syncRenderer", Sync) {
+    from(rootProject.file("app/src/main/java")) {
+        include artwork.collect { "com/yusd/pixel2dface/${it}.java" }
+    }
+    into rendererDir
+}
+
+android {
+    namespace "com.yusd.pixel2dface.showcase"
+    compileSdk 36
+    defaultConfig {
+        applicationId "com.yusd.pixel2dface.showcase"
+        minSdk 29
+        targetSdk 36
+        versionCode 1
+        versionName "1.0"
+        testInstrumentationRunner "com.yusd.pixel2dface.ShowcaseInspection"
+    }
+    sourceSets.main.java.srcDir(rendererDir)
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.debug
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(syncRenderer) }
+
+dependencies {
+    testImplementation "junit:junit:4.13.2"
+}
