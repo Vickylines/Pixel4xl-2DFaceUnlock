@@ -15,7 +15,9 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 import android.view.MotionEvent;
 import android.animation.ValueAnimator;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import android.widget.SeekBar;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -70,10 +72,7 @@ public final class ShowcaseInspection extends Instrumentation {
             tap("step-0");
             int time = position();
             if (ValueAnimator.areAnimatorsEnabled()) {
-                tap("play");
-                SystemClock.sleep(180);
-                tap("play");
-                require(position() > time, "Play did not advance");
+                checkPlayback(time);
                 tap("step-0");
             }
             swipe("time", .33f, .5f, .65f, .5f);
@@ -143,6 +142,33 @@ public final class ShowcaseInspection extends Instrumentation {
         waitForIdleSync();
     }
 
+    private void checkPlayback(int before) throws Exception {
+        // A slow emulator may draw its first visible frame after hundreds of milliseconds.
+        // Pause on a real animation callback instead of waiting for the looper to go idle.
+        CountDownLatch stopped = new CountDownLatch(1);
+        int[] pausedAt = {-1};
+        runOnMainSync(() -> {
+            SeekBar time = (SeekBar)find("time");
+            View play = find("play");
+            play.performClick();
+            time.postOnAnimation(new Runnable() {
+                @Override public void run() {
+                    int now = time.getProgress();
+                    if (now == before) {
+                        time.postOnAnimation(this);
+                        return;
+                    }
+                    pausedAt[0] = now;
+                    play.performClick();
+                    time.postOnAnimation(stopped::countDown);
+                }
+            });
+        });
+        require(stopped.await(15, TimeUnit.SECONDS), "Timed out waiting for playback");
+        require(pausedAt[0] > before && pausedAt[0] < DemoTimeline.END, "Play did not advance to a mid-frame");
+        require(position() == pausedAt[0], "Paused frame changed");
+    }
+
     private int position() throws Exception {
         FutureTask<Integer> task = new FutureTask<>(() -> ((SeekBar)find("time")).getProgress());
         runOnMainSync(task);
@@ -185,11 +211,15 @@ public final class ShowcaseInspection extends Instrumentation {
             }
         });
         Bitmap frame = Bitmap.createBitmap(w * 2, h * 2, Bitmap.Config.ARGB_8888);
+        // Match the opaque FrameLayout behind the real stage. On older software renderers
+        // a transparent destination can retain fractional alpha at antialiased edges.
+        frame.setHasAlpha(false);
         Canvas canvas = new Canvas(frame);
         int[] first = new int[4];
         boolean[] varied = new boolean[4];
         int[] row = new int[w];
         for (int n = 0; n < 213; n++) {
+            frame.eraseColor(DemoUi.PANEL);
             int ms = Math.round(n * 1000f / 30);
             runOnMainSync(() -> {
                 for (int i = 0; i < 4; i++) {

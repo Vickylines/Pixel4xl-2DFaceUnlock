@@ -51,7 +51,8 @@ public final class ExportMotion {
         int changed = 0;
         int left = width, right = -1, top = height, bottom = -1;
         for (int index = 0; index < pixels.length; index++) {
-            if ((pixels[index] >>> 24) != 255) throw new IOException("Expected opaque Android stage");
+            if ((pixels[index] >>> 24) != 255) throw new IOException(
+                    "Transparent pixel in frame " + n + ", panel " + style + " at " + index % width + "," + index / width);
             int current = pixels[index], before = prior[index];
             if (current != before) {
                 if (Math.abs((current & 255) - (before & 255)) >= THRESHOLD
