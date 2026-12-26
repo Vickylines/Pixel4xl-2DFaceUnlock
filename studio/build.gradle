@@ -1,0 +1,67 @@
+plugins {
+    id 'java'
+    id 'org.teavm' version '0.17.1'
+}
+
+repositories { mavenCentral() }
+
+def pkg = "com/yusd/pixel2dface"
+def artwork = file("../showcase/renderer.list").readLines("UTF-8") - "UnlockFaceAnimationView"
+def original = file("../app/src/main/java/${pkg}")
+def generated = layout.buildDirectory.dir('generated/renderer')
+def syncRenderer = tasks.register("syncRenderer", Sync) {
+    from(original) {
+        include artwork.collect { it + ".java" }
+        into pkg
+    }
+    from("../showcase/src/main/java/${pkg}") {
+        include "DemoTimeline.java"
+        into pkg
+    }
+    filteringCharset = "UTF-8"
+    filter { String line ->
+        if (line == 'import android.annotation.TargetApi;' || line.trim().startsWith('@TargetApi(')) return null
+        line.replace('import android.graphics.', 'import com.yusd.graphics.Drawing.')
+            .replace('import android.view.animation.PathInterpolator;', 'import com.yusd.graphics.Drawing.PathInterpolator;')
+            .replace('import android.os.Build;', 'import com.yusd.graphics.Drawing.Build;')
+            .replace('UnlockFaceAnimationView.', 'MotionStates.')
+    }
+    into generated
+}
+
+def states = layout.buildDirectory.file("generated/constants/${pkg}/MotionStates.java")
+def exportStates = tasks.register("exportStates") {
+    def view = file("${original}/UnlockFaceAnimationView.java")
+    inputs.file(view)
+    outputs.file(states)
+    doLast {
+        def declaration = view.readLines("UTF-8").find { it.contains("static final int SEARCHING") }
+        if (!declaration) throw new GradleException("Check animation state constants")
+        def target=states.get().asFile
+        target.parentFile.mkdirs()
+        target.setText("package com.yusd.pixel2dface;\nfinal class MotionStates {\n${declaration}\n}\n","UTF-8")
+    }
+}
+
+sourceSets.main.java.srcDirs generated, layout.buildDirectory.dir('generated/constants')
+tasks.withType(JavaCompile).configureEach {
+    dependsOn syncRenderer, exportStates
+    options.compilerArgs.add('-proc:none')
+    options.encoding = 'UTF-8'
+}
+
+teavm.js {
+    mainClass = 'com.yusd.pixel2dface.Studio'
+    targetFileName = 'motion.js'
+    obfuscated = true
+    sourceMap = false
+}
+
+tasks.register("motionReference", JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.yusd.pixel2dface.MotionReference'
+    def target = layout.buildDirectory.file('timeline.csv')
+    outputs.file(target)
+    args target.get().asFile.absolutePath
+}

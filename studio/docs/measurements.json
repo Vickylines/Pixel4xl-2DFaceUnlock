@@ -1,0 +1,230 @@
+{
+  "environment": "Windows, API 35 emulator, 680 x 488 per panel, 213 positions",
+  "foregroundThreshold": 24,
+  "browsers": [
+    {
+      "engine": "chromium",
+      "version": "159.0.8154.113",
+      "foreground": [
+        {
+          "style": 0,
+          "frames": 213,
+          "overlap": 9984064,
+          "union": 10022428,
+          "iou": 0.9961721850234294,
+          "mae": 0.8240833458718786,
+          "minimum": 0.9931127363234968,
+          "minimumAt": 3567,
+          "largestErrorAt": 2600
+        },
+        {
+          "style": 1,
+          "frames": 213,
+          "overlap": 14418372,
+          "union": 14432417,
+          "iou": 0.9990268435287035,
+          "mae": 0.5078694257055719,
+          "minimum": 0.9886517615176151,
+          "minimumAt": 6367,
+          "largestErrorAt": 2600
+        },
+        {
+          "style": 2,
+          "frames": 213,
+          "overlap": 13980023,
+          "union": 14010655,
+          "iou": 0.997813663957895,
+          "mae": 0.6032011113446635,
+          "minimum": 0.9910002875847952,
+          "minimumAt": 3567,
+          "largestErrorAt": 2600
+        },
+        {
+          "style": 3,
+          "frames": 213,
+          "overlap": 3172689,
+          "union": 3188599,
+          "iou": 0.9950103478047883,
+          "mae": 2.2433528539232017,
+          "minimum": 0.9665205261060184,
+          "minimumAt": 1567,
+          "largestErrorAt": 5500
+        }
+      ],
+      "benchmark": {
+        "engine": "chromium",
+        "version": "159.0.8154.113",
+        "rounds": 5,
+        "samples": 1065,
+        "styles": {
+          "triangles": {
+            "halo": {
+              "median": 1.5,
+              "p95": 4.4,
+              "p99": 4.9
+            },
+            "island": {
+              "median": 0.3,
+              "p95": 7.1,
+              "p99": 10
+            },
+            "focus": {
+              "median": 0.1,
+              "p95": 1.2,
+              "p99": 1.7
+            },
+            "padlock": {
+              "median": 0.1,
+              "p95": 0.2,
+              "p99": 0.3
+            },
+            "together": {
+              "median": 3,
+              "p95": 10.8,
+              "p99": 15.2
+            }
+          },
+          "batched": {
+            "halo": {
+              "median": 1,
+              "p95": 3.3,
+              "p99": 3.8
+            },
+            "island": {
+              "median": 0.3,
+              "p95": 6.2,
+              "p99": 7.4
+            },
+            "focus": {
+              "median": 0.1,
+              "p95": 1.5,
+              "p99": 1.7
+            },
+            "padlock": {
+              "median": 0,
+              "p95": 0.2,
+              "p99": 0.3
+            },
+            "together": {
+              "median": 2.1,
+              "p95": 9.8,
+              "p99": 12.4
+            }
+          }
+        }
+      }
+    },
+    {
+      "engine": "webkit",
+      "version": "26.6",
+      "foreground": [
+        {
+          "style": 0,
+          "frames": 213,
+          "overlap": 10001076,
+          "union": 10017222,
+          "iou": 0.9983881758834935,
+          "mae": 0.6301064639810652,
+          "minimum": 0.9973110802039871,
+          "minimumAt": 767,
+          "largestErrorAt": 2533
+        },
+        {
+          "style": 1,
+          "frames": 213,
+          "overlap": 14418415,
+          "union": 14419926,
+          "iou": 0.9998952144414611,
+          "mae": 1.0030441441470181,
+          "minimum": 0.9980394337996051,
+          "minimumAt": 6067,
+          "largestErrorAt": 6133
+        },
+        {
+          "style": 2,
+          "frames": 213,
+          "overlap": 13986081,
+          "union": 13999108,
+          "iou": 0.9990694407100795,
+          "mae": 0.4126321715164519,
+          "minimum": 0.9980067985166873,
+          "minimumAt": 3667,
+          "largestErrorAt": 2533
+        },
+        {
+          "style": 3,
+          "frames": 213,
+          "overlap": 3180216,
+          "union": 3186628,
+          "iou": 0.9979878416934767,
+          "mae": 1.89202682794059,
+          "minimum": 0.975229724330803,
+          "minimumAt": 5100,
+          "largestErrorAt": 5467
+        }
+      ],
+      "benchmark": {
+        "engine": "webkit",
+        "version": "26.6",
+        "rounds": 5,
+        "samples": 1065,
+        "styles": {
+          "triangles": {
+            "halo": {
+              "median": 5,
+              "p95": 13,
+              "p99": 45
+            },
+            "island": {
+              "median": 34,
+              "p95": 159,
+              "p99": 204
+            },
+            "focus": {
+              "median": 0,
+              "p95": 7,
+              "p99": 14
+            },
+            "padlock": {
+              "median": 0,
+              "p95": 5,
+              "p99": 7
+            },
+            "together": {
+              "median": 52,
+              "p95": 174,
+              "p99": 230
+            }
+          },
+          "batched": {
+            "halo": {
+              "median": 5,
+              "p95": 12,
+              "p99": 46
+            },
+            "island": {
+              "median": 10,
+              "p95": 31,
+              "p99": 50
+            },
+            "focus": {
+              "median": 0,
+              "p95": 7,
+              "p99": 9
+            },
+            "padlock": {
+              "median": 0,
+              "p95": 5,
+              "p99": 9
+            },
+            "together": {
+              "median": 20,
+              "p95": 47,
+              "p99": 72
+            }
+          }
+        }
+      }
+    }
+  ]
+}

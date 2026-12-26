@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import {crc32,inflateSync} from 'node:zlib';
+import {createHash} from 'node:crypto';
+
+const digest=pixels=>createHash('sha256').update(pixels).digest('hex');
+function* chunks(file) {
+  assert.equal(file.readBigUInt64BE(0),0x89504e470d0a1a0an);
+  for(let pos=8;pos<file.length;) {
+    const len=file.readUInt32BE(pos),after=pos+8+len;
+    const name=file.toString('ascii',pos+4,pos+8);
+    assert.equal(crc32(file.subarray(pos+4,after)),file.readUInt32BE(after),'CRC '+name);
+    yield {name,body:file.subarray(pos+8,after)};
+    pos=after+4;
+  }
+}
+
+function combine(canvas,width,box,zip) {
+  const {x,y,w,h}=box;
+  const data=inflateSync(zip);
+  assert.equal(data.length,(w*4+1)*h);
+  for(let row=0;row<h;row++) {
+    const start=row*(w*4+1),filter=data[start];
+    assert.ok(filter===0 || filter===1);
+    const pixels=data.subarray(start+1,start+1+w*4);
+    if(filter===1) for(let i=4;i<pixels.length;i++) pixels[i]+=pixels[i-4];
+    let dest=((y+row)*width+x)*4;
+    for(let i=0;i<w*4;i+=4,dest+=4) {
+      if(pixels[i+3]===0) continue;
+      assert.equal(pixels[i+3],255);
+      canvas[dest]=pixels[i];
+      canvas[dest+1]=pixels[i+1];
+      canvas[dest+2]=pixels[i+2];
+      canvas[dest+3]=255;
+    }
+  }
+}
+
+export async function verify(page,file) {
+  const width=1160,height=341,count=213;
+  const image=Buffer.alloc(width*height*4);
+  let seq=0,time=0,box,finish=false;
+  const results=[];
+  for(const {name,body} of chunks(file)) {
+    const read=offset=>body.readUInt32BE(offset);
+    switch(name) {
+      case 'IHDR':
+        assert.deepEqual([read(0),read(4),body[8],body[9]],[width,height,8,6]);
+        break;
+      case 'acTL':
+        assert.deepEqual([read(0),read(4)],[count,0]);
+        break;
+      case 'IDAT':
+        combine(image,width,{w:width,h:height,x:0,y:0},body);
+        results.push(digest(image));
+        image.fill(0);
+        break;
+      case 'fcTL':
+        assert.equal(read(0),seq++);
+        box={w:read(4),h:read(8),x:read(12),y:read(16)};
+        assert.ok(box.x+box.w<=width && box.y+box.h<=height);
+        assert.equal(body[24],0);
+        assert.equal(body[25],seq===1?0:1);
+        assert.equal(time,Math.round((results.length-1)*1000/30));
+        assert.equal(body.readUInt16BE(22),1000);
+        time+=body.readUInt16BE(20);
+        break;
+      case 'fdAT':
+        assert.equal(read(0),seq++);
+        combine(image,width,box,body.subarray(4));
+        results.push(digest(image));
+        break;
+      case 'IEND':
+        finish=true;
+        break;
+      default: assert.fail('unexpected chunk '+name);
+    }
+  }
+  assert.equal(time,7100);
+  assert.ok(finish);
+  assert.equal(results.length,count+1);
+  // Redraw the poster and all frames with a fresh sheet. Compare the full
+  // RGBA data after decoding and compositing, not just the APNG metadata.
+  const expected=await page.evaluate(async count=>{
+    const styles=[...document.querySelectorAll('#artworks button')].map(button=>({
+      button,label:button.querySelector('strong').textContent,info:button.querySelector('small')
+    }));
+    const sheet=new FrameSheet(styles,MotionStory.repeat(),4,.5);
+    const fingerprints=[];
+    for(let i=-1;i<count;i++) {
+      const data=sheet.frame(i<0?1100:Math.round(1000*i/30));
+      const digest=await crypto.subtle.digest('SHA-256',data);
+      fingerprints.push(Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join(''));
+    }
+    return fingerprints;
+  },count);
+  const diff=results.flatMap((value,i)=>value===expected[i]?[]:[i-1]);
+  console.log('RGBA comparison',count+1,'images',time,'ms',diff.length,'differences',diff.slice(0,10));
+  assert.equal(diff.length,0);
+}

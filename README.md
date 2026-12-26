@@ -14,6 +14,14 @@
 
 从左至右为面容光环、灵动岛、聚焦和轻锁。打开「锁屏动画」切换样式，点「预览动画」体验识别、成功和失败。图中四款动画均由 Pixel 4 XL 上的项目渲染器绘制。
 
+### 在浏览器中调整动画
+
+[下载锁屏动画实验室](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/codex/portfolio-20261226/studio/docs/Pixel-Motion-Studio.zip)　[查看原理和测量数据](studio/README.md)
+
+解压后打开 `pixel-motion.html`。拖动失败、重试和成功标记，比较四款动画如何衔接。也可以手动录制一次上滑重试，保存为可编辑网页或循环动图。实验室直接运行由项目 Java 绘图代码编译而成的脚本，支持离线使用。
+
+![锁屏动画实验室中的同步预览和事件时间轴](assets/motion-studio.png)
+
 ### 在普通手机上体验
 
 [独立演示](showcase/README.md) 支持 Android 10 及以上版本。点「失败」，在画面上轻轻上滑即可重试。拖动时间轴，再切换样式，可以比较同一时刻的四种反馈。演示用本地模拟事件驱动主应用的绘图代码，权限列表为空。点「测量帧耗时」可以定位播放过程中最慢的一帧。

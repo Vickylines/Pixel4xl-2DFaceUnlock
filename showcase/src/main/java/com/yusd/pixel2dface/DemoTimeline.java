@@ -12,17 +12,23 @@ final class DemoTimeline {
     float phase, progress, age, duration, retryFrom;
 
     void sample(int style, int position, boolean motion) {
-        int t = Math.max(0, Math.min(END, position));
-        boolean retry = t >= RETRY;
-        boolean success = t >= SUCCESS;
-        boolean failure = t >= FAILURE && !retry;
+        sample(style, Math.max(0, Math.min(END, position)), motion, FAILURE, RETRY, SUCCESS);
+    }
+
+    // Negative times leave an event out of the scenario. Each seek derives
+    // the interrupted scan age from its own event, independent of play order.
+    void sample(int style, int t, boolean motion, int failedAt, int retryAt, int acceptedAt) {
+        boolean retry = retryAt >= 0 && t >= retryAt;
+        boolean success = acceptedAt >= 0 && t >= acceptedAt;
+        boolean failure = failedAt >= 0 && t >= failedAt && !retry && !success;
         state = success ? ACCEPT : failure ? REJECT : SEARCH;
-        retryFrom = retry && !success && motion ? FocusMotion.FAILURE_DURATION_MS : -1;
+        retryFrom = retry && !success && motion ? Math.min(FocusMotion.FAILURE_DURATION_MS, retryAt - failedAt) : -1;
         long cycle = AnimationStyle.cycle(style);
-        int scanAge = success ? SUCCESS - RETRY : failure ? FAILURE : retry ? t - RETRY : t;
+        int startTime = retry ? retryAt : 0;
+        int scanAge = (success ? acceptedAt : failure ? failedAt : t) - startTime;
         float start = (scanAge % cycle) / (float) cycle;
         duration = failure ? FocusMotion.FAILURE_DURATION_MS : AnimationStyle.successDuration(style, scanAge, start);
-        float elapsed = failure ? t - FAILURE : success ? t - SUCCESS : 0;
+        float elapsed = failure ? t - failedAt : success ? t - acceptedAt : 0;
         progress = state == SEARCH ? 0 : motion ? Math.min(elapsed / duration, 1) : 1;
         age = motion ? scanAge + progress * duration : 1000;
         phase = motion ? start : 0;

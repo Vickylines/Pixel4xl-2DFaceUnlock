@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>锁屏动画实验室</title>
+<style>/* studio-style */</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="download" viewBox="0 0 24 24"><path d="M4 15v4q0 1 1 1h14q1 0 1-1v-4M12 3v12M7 10l5 5 5-5"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M9 4h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2h3z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.5 2.6q-1.5.7-1.5 2.2M12 16.75h.01"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M5 5v14M19 5 8.5 12 19 19z"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M19 5v14M5 5l10.5 7L5 19z"/></symbol>
+  <symbol id="start" viewBox="0 0 24 24"><path d="M6 4q0-1.5 1.5-.5L20 11q1.5 1 0 2L7.5 20.5Q6 21.5 6 20Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><path d="M7.5 5v14m9-14v14" stroke-width="4"/></symbol>
+  <symbol id="loop" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4m4-4H7a4 4 0 0 0-4 4v2m4 10-4-4 4-4m-4 4h14a4 4 0 0 0 4-4v-2"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M3.5 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 14v6h6m10-10V4h-6M4 20l6-6m4-4 6-6"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="graph" viewBox="0 0 24 24"><path d="M3 4v16h18M6 15c5 0 4-9 9-9h5M6 9c5 0 6 6 10 6h4"/></symbol>
+</svg>
+<main>
+  <header>
+    <h1><svg class="logo" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="16" stroke-dasharray="17 8.13274" transform="rotate(15 19 19)"/><rect x="12" y="17" width="14" height="11" rx="4"/><path d="M15 17v-3a4 4 0 0 1 8 0M19 21.5v2"/></svg>锁屏动画实验室</h1>
+    <div class="tools">
+      <button id="guide" title="操作说明" aria-label="操作说明"><svg><use href="#help"/></svg></button>
+      <button id="media" title="导出截图或循环动图" aria-label="导出画面"><svg><use href="#camera"/></svg><span>导出画面</span></button>
+      <button id="save" class="primary" title="保存可编辑的离线 HTML"><svg><use href="#download"/></svg>保存演示</button>
+    </div>
+  </header>
+  <section class="workbench" aria-label="动画演示">
+    <div class="preview">
+      <canvas id="skyscape" aria-hidden="true"></canvas>
+      <div class="glass">
+        <span id="status" role="status"></span>
+        <span id="format">四款同步</span>
+        <button id="all" hidden><svg><use href="#grid"/></svg>四款同步</button>
+      </div>
+      <div id="artworks"></div>
+      <div id="pull" hidden></div>
+    </div>
+    <div class="desk">
+      <div class="presets">
+        <div class="tabs" role="group" aria-label="事件预设">
+          <button id="direct">首次成功</button>
+          <button id="again">失败后重试</button>
+          <button id="custom"><i></i>手动录制</button>
+        </div>
+        <span class="instruction">拖动标记调整时间，点按画面放大</span>
+        <button id="reset" title="重置当前预设" aria-label="重置当前预设"><svg><use href="#back"/></svg><span>重置</span></button>
+      </div>
+      <div id="take" hidden>
+        <span id="tip" role="status"></span>
+        <div class="triggers">
+          <button data-send="failure">失败</button>
+          <button data-send="retry">重试</button>
+          <button data-send="success" class="primary">成功</button>
+          <button id="cancel">取消</button>
+        </div>
+      </div>
+      <div id="timeline">
+        <div id="marks" aria-hidden="true"></div>
+        <div id="strip" aria-hidden="true"></div>
+        <div id="needle" aria-hidden="true"></div>
+        <input type="range" id="seek" min="0" step="1" aria-label="播放位置">
+        <div id="cues"></div>
+      </div>
+      <div class="transport">
+        <div id="counter"><b>0.000</b><span>/</span><output>7.100 s</output></div>
+        <div class="buttons">
+          <button id="prevFrame" aria-label="上一帧" title="上一帧"><svg><use href="#prev"/></svg></button>
+          <button id="play" class="primary"><svg><use href="#start"/></svg></button>
+          <button id="nextFrame" aria-label="下一帧" title="下一帧"><svg><use href="#next"/></svg></button>
+        </div>
+        <div class="options">
+          <button id="repeat" title="循环播放" aria-label="循环播放"><svg><use href="#loop"/></svg></button>
+          <label id="rate"><select aria-label="播放速度"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><svg><use href="#chevron"/></svg></label>
+        </div>
+      </div>
+    </div>
+  </section>
+  <details id="analysis">
+    <summary><svg><use href="#graph"/></svg>成功动画时长<span id="range"></span><svg><use href="#chevron"/></svg></summary>
+    <div class="sheet">
+      <div>
+        <h2>成功来得更早，动画就更短吗？</h2>
+        <p id="explain"></p>
+        <div id="legend"></div>
+      </div>
+      <div class="plot">
+        <canvas id="curve" aria-hidden="true"></canvas>
+        <input type="range" min="0" step="1" aria-label="扫描至成功的间隔">
+        <p>横轴表示扫描到收到成功事件的间隔，纵轴表示成功动画的时长。拖动竖线可调整间隔。</p>
+      </div>
+    </div>
+  </details>
+  <footer><span>本地模拟事件驱动 Android 绘图代码</span><button id="about">项目与许可</button></footer>
+</main>
+<dialog aria-labelledby="heading" id="modal">
+  <div class="dialog-top"><h2 id="heading"></h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+  <div id="instructions">
+    <p>点按动画放大，拖动时间轴上的标记改变事件到达时刻。重试至少在失败后 650 毫秒触发。帧步进按每秒 30 帧取样。</p>
+    <p>选「手动录制」，按自己想要的节奏触发失败、上滑重试和成功。每个阶段最多保留 12 秒。完成后可以继续调整标记。</p>
+    <p>「导出画面」可以保存当前截图，或把整段模拟过程制成循环动图。画面布局和播放速度沿用当前设置。</p>
+    <p>「保存演示」会生成一份独立的 HTML 文件，保留事件、播放位置、画面和速度。分享文件即可复现当前演示。</p>
+    <dl><dt>空格</dt><dd>播放或暂停</dd><dt>← / →</dt><dd>逐帧查看</dd><dt>1 至 4</dt><dd>查看单款动画</dd><dt>0 / Esc</dt><dd>返回四款同步</dd><dt>标记上的方向键</dt><dd>调整 10 毫秒</dd><dt>Shift + 方向键</dt><dd>调整 100 毫秒</dd></dl>
+  </div>
+  <div id="license">
+    <p>Vickylines / Pixel4xl-2DFaceUnlock</p>
+    <p>TeaVM 将项目的 Java 绘图代码编译成 JavaScript。浏览器通过 Canvas 2D 呈现四款动画。下方时长取自动画的设计参数，设备帧耗时请看 Android 演示中的「测量帧耗时」。</p>
+    <p>「上滑重试」等提示使用 Noto Sans SC Medium 的字形子集。</p>
+    <!-- notices -->
+  </div>
+</dialog>
+<dialog id="output" aria-labelledby="out-heading">
+  <div class="dialog-top">
+    <h2 id="out-heading">导出画面</h2>
+    <button id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button>
+  </div>
+  <div id="proof"></div>
+  <p id="print-info"></p>
+  <div id="prepare">
+    <div class="dialog-top">
+      <label for="fps">动图采样</label>
+      <select id="fps"><option value="15">每秒 15 帧</option><option value="30" selected>每秒 30 帧</option></select>
+    </div>
+    <p id="spec"></p>
+    <div class="file-actions">
+      <button id="png">保存截图</button>
+      <button id="encode" class="primary">生成动图</button>
+    </div>
+  </div>
+  <div id="rendering" hidden>
+    <progress aria-label="生成进度"></progress>
+    <div class="dialog-top"><span id="count"></span><button id="abort">取消生成</button></div>
+  </div>
+  <div id="rendered" hidden>
+    <p id="file-size" role="status"></p>
+    <div class="file-actions">
+      <button id="change">重新设置</button>
+      <a id="apng" class="primary"><svg><use href="#download"/></svg>保存动图</a>
+    </div>
+  </div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script id="setting" type="application/json">{}</script>
+<script>/* studio-app */</script>
+</body>
+</html>

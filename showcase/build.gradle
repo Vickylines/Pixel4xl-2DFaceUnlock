@@ -4,13 +4,7 @@ plugins {
 
 // The demo compiles the real Canvas renderer. This allowlist excludes the
 // provider, camera stack, model, hooks, user settings and application manifest.
-def artwork = [
-    "AnimationStyle", "FaceHalo", "FocusCheckmark", "FocusFailure", "FocusGlyph",
-    "FocusMotion", "FocusRibbon", "FocusWeave", "HaloBand", "HaloPoints",
-    "IslandGlyph", "IslandLens", "IslandMotion", "IslandOrbit", "IslandScan",
-    "IslandSurface", "LockGlyph", "LockscreenStyleRenderer", "PadlockGlass",
-    "PadlockGlyph", "ResultGlyphs", "UnlockFaceAnimationView"
-]
+def artwork = file("renderer.list").readLines("UTF-8")
 def rendererDir = layout.buildDirectory.dir("generated/renderer")
 def syncRenderer = tasks.register("syncRenderer", Sync) {
     from(rootProject.file("app/src/main/java")) {

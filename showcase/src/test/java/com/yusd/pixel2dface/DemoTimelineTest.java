@@ -57,4 +57,52 @@ public final class DemoTimelineTest {
             assertEquals(age % AnimationStyle.cycle(style) / AnimationStyle.cycle(style), frame.phase, .0001);
         }
     }
+    @Test public void directSuccessRetainsTheInterruptedPhaseWithoutRetryState() {
+        DemoTimeline frame = new DemoTimeline();
+        for (int i=0; i<AnimationStyle.COUNT; i++) {
+            int style = AnimationStyle.at(i);
+            for (int result : new int[]{0, 1, 80, 248, 620, 1800, 3641}) {
+                frame.sample(style,result,true,-1,-1,-1);
+                float phase = frame.phase;
+                frame.sample(style,result,true,-1,-1,result);
+                assertEquals(DemoTimeline.ACCEPT,frame.state);
+                assertEquals(0,frame.progress,0);
+                assertEquals(phase,frame.phase,0);
+                assertEquals(result,frame.age,0);
+                assertEquals(-1,frame.retryFrom,0);
+                frame.sample(style,result+2400,true,-1,-1,result);
+                assertEquals(1,frame.progress,0);
+            }
+        }
+    }
+
+    @Test public void retryStartsAtTheHintAgeThatWasActuallyVisible() {
+        DemoTimeline frame = new DemoTimeline();
+        int failure = 180, ready = FocusFailure.RETRY_READY_MS, retry = failure+ready;
+        frame.sample(AnimationStyle.ISLAND,retry,true,failure,retry,retry+940);
+        assertEquals(DemoTimeline.SEARCH,frame.state);
+        assertEquals(ready,frame.retryFrom,0);
+        assertEquals(0,frame.age,0);
+        frame.sample(AnimationStyle.ISLAND,retry+940,true,failure,retry,retry+940);
+        assertEquals(940,frame.age,0);
+        assertEquals(DemoTimeline.ACCEPT,frame.state);
+        frame.sample(AnimationStyle.ISLAND,failure+3,true,failure,retry,retry+940);
+        assertEquals(DemoTimeline.REJECT,frame.state);
+        assertEquals(-1,frame.retryFrom,0);
+        frame.sample(AnimationStyle.ISLAND,failure-1,true,failure,retry,retry+940);
+        assertEquals(DemoTimeline.SEARCH,frame.state);
+        assertEquals(failure-1,frame.age,0);
+    }
+
+    @Test public void openEndedFailureKeepsThePromptUntilTheNextInput() {
+        DemoTimeline frame = new DemoTimeline();
+        frame.sample(AnimationStyle.PADLOCK,14000,true,130,-1,-1);
+        assertEquals(DemoTimeline.REJECT,frame.state);
+        assertEquals(1,frame.progress,0);
+        frame.sample(AnimationStyle.PADLOCK,200,false,130,960,-1);
+        assertEquals(1,frame.progress,0);
+        frame.sample(AnimationStyle.PADLOCK,961,false,130,960,-1);
+        assertEquals(0,frame.progress,0);
+        assertEquals(-1,frame.retryFrom,0);
+    }
 }

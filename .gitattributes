@@ -9,6 +9,14 @@ gradlew text eol=lf
 *.yaml text eol=lf
 *.md text eol=lf
 showcase/motion.html text eol=lf
+showcase/renderer.list text eol=lf
+studio/*.mjs text eol=lf
+studio/*.py text eol=lf
+studio/tests/*.mjs text eol=lf
+studio/web/* text eol=lf
+studio/type/*.txt text eol=lf
+*.woff2 binary
+*.zip binary
 showcase/inspection/*.js text eol=lf
 showcase/inspection/*.css text eol=lf
 showcase/inspection/samples/*.json text eol=lf
