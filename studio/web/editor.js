@@ -244,13 +244,18 @@
     if(e.code==='Space' && !e.target.closest('button,summary')) {
       e.preventDefault();
       toggle();
-    } else if (e.key==='Escape' && draft) $('#cancel').click();
-    else if(!draft) {
+    } else if (e.key==='Escape' && draft) {
+      e.preventDefault();
+      $('#cancel').click();
+    } else if(!draft) {
       if (e.key==='ArrowLeft' || e.key==='ArrowRight') {
         e.preventDefault();
         seek(step(time,e.key==='ArrowLeft'?-1:1,scene.end));
       } else if(/^[0-4]$/.test(e.key)) setView(Number(e.key)-1);
-      else if(e.key==='Escape') setView(-1);
+      else if(e.key==='Escape' && index>=0) {
+        e.preventDefault();
+        setView(-1);
+      }
     }
   });
   reduced.onchange=e=>{ if(e.matches) pause(); };
@@ -259,6 +264,10 @@
   });
   const observer=new ResizeObserver(()=>{
     gallery.resize();
+    if(!gallery.visible) {
+      if(playing) pause();
+      return;
+    }
     timeline.layout(scene);
     plot.update(scene,ready);
     paint();

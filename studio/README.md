@@ -2,7 +2,7 @@
 
 [下载离线演示](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/codex/portfolio-20261226/studio/docs/Pixel-Motion-Studio.zip)　[查看测量数据](docs/measurements.json)　[手机上的布局](docs/phone.png)
 
-解压后打开 `pixel-motion.html`。动画使用本地模拟事件，所有操作都在浏览器里完成。
+解压后打开 `pixel-motion.html`。动画使用本地模拟事件，所有操作都在浏览器里完成。把演示嵌入作品集时，收起预览区会暂停播放。展开后可从原来的画面继续。
 
 ![四款同步播放，时间轴可单独调整失败、重试和成功](../assets/motion-studio.png)
 

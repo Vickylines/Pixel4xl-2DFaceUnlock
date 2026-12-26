@@ -85,8 +85,13 @@ class Gallery {
   resize() {
     const dpr=Math.min(2,devicePixelRatio);
     const bg=this.background;
-    bg.width=Math.ceil(bg.clientWidth*dpr);
-    bg.height=Math.ceil(bg.clientHeight*dpr);
+    // A collapsed embed has no viewport. Keep its last backing stores until
+    // layout gives it space again, including while a composited frame is up.
+    const w=bg.clientWidth,h=bg.clientHeight;
+    this.visible=w>0 && h>0;
+    if (!this.visible) return;
+    bg.width=Math.ceil(w*dpr);
+    bg.height=Math.ceil(h*dpr);
     landscape(bg.getContext('2d'),bg.width,bg.height);
     for (const {button,canvas} of this.styles) {
       if (button.hidden) continue;
@@ -105,6 +110,7 @@ class Gallery {
     });
   }
   draw(s,t,pull) {
+    if (!this.visible) return;
     for (const [i,{button,canvas}] of this.styles.entries()) {
       if (!button.hidden) sampleFrame(canvas,i,s,t,pull);
     }
