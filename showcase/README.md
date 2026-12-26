@@ -38,6 +38,40 @@ adb shell am instrument -w com.yusd.pixel2dface.showcase.test/com.yusd.pixel2dfa
 
 在上面最后一行的 `-w` 后追加 `-e exportFrames true`，测试进程会以每秒 30 帧导出四格画面。调试版缓存目录为 `cache/motion`，文件从 `frame-0.png` 到 `frame-212.png`。本页动图和截图使用 Android 15 模拟器生成。
 
+## 在浏览器逐帧对比
+
+![双款对比，面容光环与灵动岛同时停在扫描阶段](../assets/motion-compare.png)
+
+网页显示同一条时间轴上的两款或四款样式。点「失败」，再在画面上轻扫试一次重试。用左右方向键逐帧检查，或以 0.25 倍速查看变形过程。画面录自模拟器，打开本地 HTML 即可使用。
+
+安装上面的独立调试包和测试包后，在仓库根目录运行以下命令。将 `emulator-5554` 换成 `adb devices` 中的测试模拟器编号。
+
+```sh
+python tools/record_motion.py --serial emulator-5554
+```
+
+脚本先运行原生交互测试，再从演示应用缓存取出 213 张 1360 × 976 的四格画面。JDK 17 将它们打包到 `showcase/build/motion.html`。已经有原始画面时也可单独执行导出。
+
+```sh
+java tools/ExportMotion.java showcase/build/motion-frames showcase/build/motion.html
+```
+
+播放器把同一背景保存一次。每个样式的每一帧只记录相对背景的变化区域，完全相同的图像共用一份数据。跳到任意时刻只需读取背景和该帧对应的图像。播放器会等所有可见样式就绪后一起绘制。
+
+### 分享与校验
+
+以下可选工具使用 Node.js 22 及以上版本、Chrome 和 Playwright。工具依赖限定在 `tools/playback`。无损压缩后生成 `showcase/build/motion-compact.html`，可单独发送给读者。
+
+```sh
+cd tools/playback
+npm ci
+npm test
+npm run compact
+npm test -- ../../showcase/build/motion-compact.html
+```
+
+浏览器测试把四个画布还原为原始分辨率，逐帧对比 RGBA 数据，合计核对 852 个样式画面。还会覆盖九种窗口宽度、快速拖动、点击和轻扫重试、倍速、循环及减少动态效果。使用 WebKit 时先执行 `npx playwright install webkit`，再设置 `ENGINE=webkit` 运行相同命令。
+
 ## 主应用的运行检查
 
 <img src="../assets/runtime-report.png" width="280" alt="运行检查列出连接、屏幕锁、相机和亮屏适配状态">

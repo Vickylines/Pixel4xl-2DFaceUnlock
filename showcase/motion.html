@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>锁屏动画对比</title>
+<style>
+:root{--ground:#0c111c;--panel:#171f2e;--line:#2c3648;--text:#f1f5ff;--sub:#abb7ce;--active:#b5d6ff;--gold:#ffd784;background:var(--ground);color:var(--text);font:16px/1.45 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+body,h1,p,figure{margin:0}
+button,select,input{font:inherit;color:inherit;cursor:pointer;background:transparent;border:0;border-radius:8px;padding:0}
+button,select{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
+button:disabled{opacity:.35;cursor:default}
+button:not(:disabled):hover,select:hover{background:#ffffff12}
+select{appearance:none;padding:0 27px 0 7px}
+select option{background:var(--panel)}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;width:21px;height:21px;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+[hidden]{display:none!important}
+main{width:min(1080px,92%);margin:auto;padding:clamp(22px,5vh,60px) 0 25px}
+.line{display:flex;align-items:center;gap:12px}
+header{justify-content:space-between;flex-wrap:wrap;margin-bottom:23px}
+.brand{gap:17px}
+.mark{position:relative;width:53px;height:53px;display:grid;place-items:center;background:#101824;border-radius:50%;isolation:isolate}
+.mark:before{content:"";position:absolute;inset:-2px;border-radius:50%;z-index:-1;background:conic-gradient(from 20deg,#9f8afa,#66dcf9,#fee7af,#ffaecb,#9f8afa);mask:radial-gradient(circle,transparent 61%,#000 63% 68%,transparent 70%)}
+.mark svg{width:32px;height:32px;stroke-width:1.6;color:#d4ebff}
+h1{font-size:clamp(23px,3.1vw,32px);line-height:1.25;letter-spacing:.02em;font-weight:650}
+.subhead{font-size:14px;color:var(--sub);margin-top:6px}
+.switcher{background:var(--panel);border-radius:14px;padding:4px;gap:3px}
+.switcher button{font-weight:550;font-size:15px;padding:0 18px;border-radius:11px;color:var(--sub)}
+.switcher button[aria-pressed=true]{color:#101826;background:var(--active)}
+.stages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.card{background:#1b2435;overflow:hidden;border:1px solid var(--line);border-radius:20px;min-width:0}
+.card-head{justify-content:space-between;padding:6px 18px 6px 22px;gap:6px}
+.ordinal{font:500 14px/1.1 "Cascadia Mono",Consolas,monospace;color:#9cadc7;letter-spacing:.08em}
+.choice,.rate{position:relative;display:inline-flex;align-items:center}
+.choice{font-size:17px;font-weight:600}
+.choice svg,.rate svg{pointer-events:none;position:absolute;right:6px;width:16px;height:16px}
+.style{font-weight:600;font-size:17px}
+.surface{display:block;min-height:0;position:relative;width:100%;overflow:hidden;border-radius:0;touch-action:manipulation;background:#233554}
+.surface:focus-visible{outline-offset:-5px}
+.surface canvas{display:block;width:100%;height:auto;pointer-events:none}
+.stages.all{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.all .card{border-radius:15px}
+.all .card-head{padding:4px 17px;height:47px}
+.all .style{font-size:15px}
+.player{border:1px solid var(--line);border-radius:20px;margin:18px 0 12px;padding:18px 23px;background:var(--panel)}
+.status{justify-content:space-between;flex-wrap:wrap;font-size:14px;color:var(--sub);gap:5px 14px}
+#state{display:inline-flex;align-items:center;gap:9px;font-weight:600;color:#c5defd;font-size:16px}
+#state:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+#state[data-kind=error]{color:#ffce86}
+#state[data-kind=done]{color:#86efc3}
+.code{font-family:"Cascadia Mono",Consolas,monospace;font-variant-numeric:tabular-nums;letter-spacing:.025em}
+.readout{margin-left:auto;gap:18px;font-size:15px}
+#elapsed{color:var(--text)}
+#position{margin:8px 0 0;width:100%;height:34px;display:block;appearance:none;outline-offset:2px;--fill:0%}
+#position::-webkit-slider-runnable-track{border:0;height:5px;border-radius:5px;background:linear-gradient(90deg,var(--active) var(--fill),#41506a var(--fill))}
+#position::-moz-range-track{border:0;height:5px;border-radius:5px;background:linear-gradient(90deg,var(--active) var(--fill),#41506a var(--fill))}
+#position::-webkit-slider-thumb{appearance:none;border:0;background:#e5f1ff;border-radius:50%;width:17px;height:17px;margin-top:-6px;box-shadow:0 1px 7px #0005}
+#position::-moz-range-thumb{border:0;background:#e5f1ff;border-radius:50%;width:17px;height:17px}
+.cues{display:grid;grid-template-columns:1800fr 1720fr 1800fr 1780fr;gap:8px}
+.cues button{padding:0 13px;gap:9px;min-height:46px;background:#222c40;color:#c2cde0;font-weight:550;font-size:15px;border-radius:9px;justify-content:flex-start}
+.cues button small{color:#aebbd3;font:13px/1 Consolas,monospace;margin-left:auto}
+.cues button[aria-current=true]{color:var(--active);background:#2c4263;box-shadow:inset 0 0 0 1px #6894c4}
+.cues button[aria-current=true] small{color:inherit}
+.controls{margin-top:17px;justify-content:space-between;display:grid;grid-template-columns:1fr auto 1fr}
+.controls button{min-width:43px;padding:0 9px}
+.transport{justify-content:center;gap:14px}
+.transport svg{width:22px;height:22px;stroke-width:1.6}
+.controls #play{width:55px;height:55px;color:#101c2d;background:var(--active);border-radius:50%}
+.controls #play:hover{background:#dbeaff}
+.controls #play svg{fill:currentColor;stroke:none;width:25px;height:25px}
+#loop[aria-pressed=true]{color:var(--active);background:#314566}
+.settings{justify-self:end;color:#cbd7ed;gap:5px}
+.rate select{font:16px/1.5 Consolas,monospace}
+.hint{font-size:14px;color:var(--sub)}
+footer{display:flex;gap:8px 20px;color:#9dabbe;justify-content:space-between;font-size:13px;flex-wrap:wrap;padding:6px 2px}
+@media(max-width:830px){
+  main{width:94%}
+  .stages.all{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cues button small{display:none}
+  .cues button{justify-content:center}
+  .hint{max-width:160px;font-size:13px}
+  .player{padding:15px 17px}
+}
+@media(max-width:590px){
+  main{width:min(94%,440px);padding:18px 0}
+  header{margin-bottom:14px}
+  .brand{gap:12px}
+  .mark{width:44px;height:44px}
+  .mark svg{width:26px;height:26px}
+  .switcher{width:100%;gap:4px;padding:3px}
+  .switcher button{flex:1;min-height:38px;font-size:14px}
+  .subhead{font-size:12px;margin-top:4px}
+  .stages{gap:10px}
+  .stages.all{gap:9px}
+  .card,.all .card{border-radius:13px}
+  .card-head,.all .card-head{padding:0 6px 0 11px;height:42px;gap:2px}
+  .choice,.all .style{font-size:14px}
+  .ordinal{font-size:11px;letter-spacing:0}
+  .player{padding:14px 12px;margin:12px 0;border-radius:16px}
+  .controls{grid-template-columns:auto auto;gap:9px;margin-top:15px}
+  .controls .hint{grid-column:1/-1;grid-row:2;text-align:center;max-width:none}
+  .settings{gap:1px}
+  .transport{gap:4px}
+  .controls #play{width:47px;height:47px}
+  .status{gap:6px}
+  .readout{font-size:13px;gap:10px}
+  .cues{gap:4px}
+  .cues button{font-size:14px;padding:0 4px;min-height:41px}
+  .cues button svg{display:none}
+  #state{font-size:14px}
+  .rate select{font-size:14px}
+  footer{font-size:12px}
+}
+@media(max-width:370px){
+  .ordinal{display:none}
+  .card-head,.all .card-head{justify-content:center;padding:0}
+  .controls button{padding:0 7px;min-width:36px}
+  .transport{gap:0}
+  .rate select{padding-right:20px}
+  #frames{display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  button,select{transition:background .16s,color .16s}
+}
+</style>
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0">
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4.6a1.6 1.6 0 0 1 2.4-1.4L21 10.6a1.6 1.6 0 0 1 0 2.8L8.4 20.8A1.6 1.6 0 0 1 6 19.4Z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3m-8 0H5q-2 0-2-2v-3M4 12h16"/></symbol>
+  <symbol id="i-fail" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></symbol>
+  <symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 4v6h6m-6 0a9 9 0 1 1 1 7"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="i-forward" viewBox="0 0 24 24"><path d="M20 4v16M5 5l10 7-10 7Z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M4 4v16M19 5 9 12l10 7Z"/></symbol>
+  <symbol id="i-cycle" viewBox="0 0 24 24"><path d="m16 2 4 4-4 4M20 6H8q-5 0-5 6m5 10-4-4 4-4M4 18h12q5 0 5-6"/></symbol>
+</svg>
+<main>
+  <header class="line">
+    <div class="brand line">
+      <span aria-hidden="true" class="mark"><svg viewBox="0 0 28 28"><path d="M6 9V6h3m10 0h3v3m0 10v3h-3M9 22H6v-3M10 11v2m8-2v2m-8 4q4 4 8 0"/></svg></span>
+      <div><h1>锁屏动画对比</h1><p class="subhead">Android Canvas 录制，请切换样式对照同一帧。</p></div>
+    </div>
+    <div class="switcher line" role="group" aria-label="对比方式">
+      <button id="pair" aria-pressed="true">双款对比</button>
+      <button id="all" aria-pressed="false">四款同看</button>
+    </div>
+  </header>
+  <div class="stages" id="stages"></div>
+  <template id="item">
+    <figure class="card">
+      <figcaption class="card-head line">
+        <span class="ordinal"></span>
+        <label class="choice"><select></select><svg aria-hidden="true"><use href="#i-down"/></svg></label>
+        <span class="style" hidden></span>
+      </figcaption>
+      <button class="surface"><canvas width="680" height="488"></canvas></button>
+    </figure>
+  </template>
+  <section class="player" aria-label="播放控制">
+    <div class="line status">
+      <strong id="state" aria-live="polite">识别中</strong>
+      <div class="line code readout">
+        <span id="frames"></span>
+        <span><span id="elapsed">0.90</span> / 7.10 s</span>
+      </div>
+    </div>
+    <input id="position" type="range" min="0" max="212" step="1" value="27" aria-label="动画进度">
+    <div class="cues" role="group" aria-label="跳转到关键状态">
+      <button data-sample="27" aria-label="扫描"><svg aria-hidden="true"><use href="#i-scan"/></svg>扫描<small>0.00 s</small></button>
+      <button data-sample="93" aria-label="失败"><svg aria-hidden="true"><use href="#i-fail"/></svg>失败<small>1.80 s</small></button>
+      <button data-sample="135" aria-label="重试"><svg aria-hidden="true"><use href="#i-retry"/></svg>重试<small>3.52 s</small></button>
+      <button data-sample="185" aria-label="成功"><svg aria-hidden="true"><use href="#i-ok"/></svg>成功<small>5.32 s</small></button>
+    </div>
+    <div class="controls line">
+      <p class="hint" id="tip"></p>
+      <div class="transport line">
+        <button id="prev" aria-label="上一帧" title="上一帧（←）"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+        <button id="play" aria-label="播放" title="播放或暂停（空格）"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+        <button id="next" aria-label="下一帧" title="下一帧（→）"><svg aria-hidden="true"><use href="#i-forward"/></svg></button>
+      </div>
+      <div class="settings line">
+        <label class="rate"><select id="rate" aria-label="播放速度">
+          <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1.0×</option>
+        </select><svg aria-hidden="true"><use href="#i-down"/></svg></label>
+        <button id="loop" aria-pressed="false" aria-label="循环播放" title="循环播放"><svg aria-hidden="true"><use href="#i-cycle"/></svg></button>
+      </div>
+    </div>
+  </section>
+  <footer>
+    <span>模拟识别结果。画面来自 Android 15 模拟器，离线播放。</span>
+    <span>空格播放或暂停，左右方向键逐帧查看。</span>
+  </footer>
+</main>
+<script type="application/json" id="recording">__MOTION_RECORDING__</script>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+const data = JSON.parse($('#recording').textContent);
+$('#recording').remove();
+const styles = ['面容光环', '灵动岛', '聚焦', '轻锁'];
+const last = data.frames.length - 1, fps = 30, duration = data.frames.length / fps;
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const samples = Array.from(document.querySelectorAll('[data-sample]'));
+const stage = $('#stages'), slider = $('#position');
+const cards = [], pair = [0, 1];
+let full = false, playing = false, repeat = false, frame = 27, anchor = 0, start = 0;
+let raf = 0, generation = 0, shown = -1, busy = false;
+slider.max = String(last);
+
+async function decode(encoded) {
+  const image = new Image();
+  image.src = 'data:' + (data.mime || 'image/png') + ';base64,' + encoded;
+  await image.decode();
+  return image;
+}
+const base = decode(data.base);
+const cache = new Map();
+function fragment(patch) {
+  if (!patch) return null;
+  const index = patch[0];
+  if (cache.has(index)) return cache.get(index);
+  if (cache.size >= 16) cache.delete(cache.keys().next().value);
+  const image = decode(data.images[index]);
+  cache.set(index, image);
+  return image;
+}
+
+function makeCard(i) {
+  const card = $('#item').content.firstElementChild.cloneNode(true);
+  const area = card.querySelector('.surface');
+  const select = card.querySelector('select');
+  card.querySelector('.ordinal').textContent = String(i + 1).padStart(2, '0');
+  if (i < 2) select.setAttribute('aria-label', i === 0 ? '左侧样式' : '右侧样式');
+  styles.forEach((name, index) => select.add(new Option(name, String(index))));
+  select.addEventListener('change', () => {
+    const next = Number(select.value);
+    if (pair[1 - i] === next) pair[1 - i] = pair[i];
+    pair[i] = next;
+    layout();
+  });
+  let pointer;
+  area.addEventListener('pointerdown', event => {
+    delete area.dataset.swipe;
+    pointer = [event.clientX, event.clientY];
+  });
+  area.addEventListener('pointercancel', () => { pointer = null; });
+  area.addEventListener('pointerup', event => {
+    if (pointer && pointer[1] - event.clientY > 32 && Math.abs(pointer[0] - event.clientX) < 70 && retry()) {
+      area.dataset.swipe = 'true';
+    }
+    pointer = null;
+  });
+  area.addEventListener('click', event => {
+    if (area.dataset.swipe && event.detail) { delete area.dataset.swipe; return; }
+    if (!retry()) toggle();
+  });
+  stage.append(card);
+  return { card, area, select, context:card.querySelector('canvas').getContext('2d',{alpha:false}) };
+}
+
+function layout() {
+  generation++;
+  stage.classList.toggle('all', full);
+  $('#all').setAttribute('aria-pressed', String(full));
+  $('#pair').setAttribute('aria-pressed', String(!full));
+  cards.forEach(({card,select}, i) => {
+    card.hidden = !full && i >= 2;
+    card.querySelector('.choice').hidden = full;
+    card.querySelector('.style').hidden = !full;
+    card.querySelector('.style').textContent = styles[i];
+    if (i < 2) select.value = String(pair[i]);
+  });
+  shown = -1;
+  paint();
+}
+
+// Decode all visible styles together. If the user scrubs during a decode, draw
+// the latest requested frame next. Never present styles from different instants.
+async function paint() {
+  if (busy || shown === frame) return;
+  busy = true;
+  try {
+    while (shown !== frame) {
+      const position = frame, token = generation;
+      const selection = full ? [0,1,2,3] : [...pair];
+      const layers = data.frames[position];
+      const [background, ...images] = await Promise.all([base, ...selection.map(i => fragment(layers[i]))]);
+      if (token !== generation || (!playing && position !== frame)) continue;
+      const width = background.naturalWidth / 2, height = background.naturalHeight / 2;
+      selection.forEach((style,i) => {
+        const ctx = cards[i].context;
+        ctx.drawImage(background, style % 2 * width, Math.floor(style / 2) * height, width, height, 0, 0, width, height);
+        const patch = layers[style];
+        if (patch) ctx.drawImage(images[i], patch[1], patch[2]);
+        cards[i].card.dataset.style = String(style);
+      });
+      shown = position;
+      stage.dataset.frame = String(position);
+      update(position);
+      if (playing && position < last) selection.forEach(i => fragment(data.frames[position + 1][i]));
+    }
+  } finally { busy = false; }
+}
+
+function update(position) {
+  const t = Math.round(position * 1000 / fps);
+  const step = t < 1800 ? 0 : t < 3520 ? 1 : t < 5320 ? 2 : 3;
+  const canRetry = step === 1 && t >= 2450;
+  const caption = step === 0 ? '识别中' : step === 1 ? (canRetry ? '上滑重试' : '识别失败') :
+    step === 2 ? '重新识别' : '识别成功';
+  if ($('#state').textContent !== caption) $('#state').textContent = caption;
+  $('#state').dataset.kind = ['scan','error','scan','done'][step];
+  $('#frames').textContent = String(position + 1).padStart(3,'0') + ' / ' + (last + 1) + ' 帧';
+  $('#elapsed').textContent = (position / fps).toFixed(2);
+  if (position === frame) slider.value = String(position);
+  slider.setAttribute('aria-valuetext', caption + '，第 ' + (position + 1) + ' 帧');
+  slider.style.setProperty('--fill', position / last * 100 + '%');
+  samples.forEach((button,i) => button.setAttribute('aria-current', String(i === step)));
+  $('#prev').disabled = position === 0;
+  $('#next').disabled = position === last;
+  const action = canRetry ? '点击或上滑重试' : (playing ? '点击画面暂停' : position === last ? '点击画面重播' : '点击画面播放');
+  $('#tip').textContent = action;
+  cards.forEach(({card,area}) => {
+    if (card.hidden) return;
+    const name = styles[Number(card.dataset.style)];
+    area.setAttribute('aria-label', name + '，' + action);
+    area.style.touchAction = canRetry ? 'pan-x pinch-zoom' : 'manipulation';
+  });
+}
+
+function controls() {
+  $('#play').setAttribute('aria-label', playing ? '暂停' : frame === last ? '重播' : '播放');
+  $('#play use').setAttribute('href', playing ? '#i-pause' : '#i-play');
+  if (shown >= 0) update(shown);
+}
+function stop() {
+  cancelAnimationFrame(raf);
+  playing = false;
+  controls();
+}
+function seek(n) {
+  frame = Math.max(0, Math.min(last, n));
+  stop();
+  paint();
+}
+function animate(now) {
+  const time = anchor + (now - start) / 1000 * Number($('#rate').value);
+  if (time >= duration && !repeat) { seek(last); return; }
+  frame = Math.min(last, Math.floor((time % duration) * fps));
+  paint();
+  raf = requestAnimationFrame(animate);
+}
+function play(from) {
+  cancelAnimationFrame(raf);
+  frame = from;
+  anchor = from / fps;
+  start = performance.now();
+  playing = true;
+  controls();
+  paint();
+  raf = requestAnimationFrame(animate);
+}
+function toggle() {
+  if (playing) stop();
+  else play(frame === last ? 0 : frame);
+}
+function retry() {
+  const t = Math.round(shown * 1000 / fps);
+  if (t < 2450 || t >= 3520) return false;
+  if (motion.matches) seek(135); else play(106);
+  return true;
+}
+$('#play').onclick = toggle;
+$('#next').onclick = () => seek(frame + 1);
+$('#prev').onclick = () => seek(frame - 1);
+$('#pair').onclick = () => { full = false; layout(); };
+$('#all').onclick = () => { full = true; layout(); };
+$('#rate').onchange = () => { if (playing) play(frame); };
+$('#loop').onclick = () => {
+  repeat = !repeat;
+  $('#loop').setAttribute('aria-pressed', String(repeat));
+};
+slider.oninput = () => seek(Number(slider.value));
+slider.addEventListener('pointerdown', stop);
+samples.forEach(button => { button.onclick = () => seek(Number(button.dataset.sample)); });
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('select,input')) return;
+  if (event.code === 'Space' && !event.target.closest('button')) {
+    event.preventDefault();
+    toggle();
+  }
+  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+    event.preventDefault();
+    seek(frame + (event.key === 'ArrowRight' ? 1 : -1));
+  }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+window.addEventListener('pagehide', stop);
+motion.addEventListener('change', stop);
+for (let i = 0; i < 4; i++) cards.push(makeCard(i));
+layout();
+</script>
+</body>
+</html>
