@@ -8,15 +8,26 @@
 
 1. 点「扫描」暂停，切换样式，比较同一时刻的形态。
 2. 点「失败」，在提示上轻扫或点按即可重试。
-3. 拖动进度条检查过渡。系统关闭动画时，用「下一步」逐个查看静态反馈。
+3. 拖动进度条检查过渡。暂停时，时间精确到毫秒。系统关闭动画时，用「下一步」逐个查看静态反馈。
+4. 点「测量帧耗时」播放一轮，点「回看这一帧」跳到对应画面。切换样式再测，报告会列出每款最近一次的 P95。
 
-<img src="../assets/motion-player.png" width="280" alt="演示页，可拖动进度条并切换四种样式">
+<img src="../assets/motion-player.png" width="280" alt="演示页，可拖动进度条并切换四种样式"> <img src="../assets/motion-frames.png" width="280" alt="窗口帧耗时、最慢一帧和四款 P95 对照">
 
 ## 设计
 
 `DemoTimeline` 以毫秒位置计算状态、相位和结果进度。前后拖动共享一套计算规则。扫描周期与成功时长来自 `AnimationStyle`，画面由 `LockscreenStyleRenderer` 绘制。静态缩略图只在页面建立时生成，播放期间只更新选中的样式。离开页面时停止计时，返回时从原位置继续。
 
 Gradle 的 `syncRenderer` 从主应用复制绘图源码到构建目录。演示模块拥有独立清单和包名 `com.yusd.pixel2dface.showcase`。它使用模拟事件驱动画面，运行时权限、相机、识别模型、系统模块和用户数据均留在主应用。
+
+## 阅读帧报告
+
+测量覆盖整个演示窗口。每次绘制动画时，`MotionStage` 记录动画位置和 [View.getDrawingTime()](https://developer.android.com/reference/android/view/View#getDrawingTime())。`WindowSampler` 在主线程接收 [FrameMetrics](https://developer.android.com/reference/android/view/FrameMetrics)，将实际 `VSYNC_TIMESTAMP` 换算为毫秒，按相同时间戳匹配绘制。采集时只写入数字数组，结束后才排序和计算分位数。
+
+- 蓝色柱表示窗口总耗时。Android 12 起，白线显示各帧的系统时间预算，橙色柱表示总耗时达到或超过该预算。绘制与 GPU 耗时各自列出。
+- P95 取排序后的第 `ceil(0.95 × 样本数)` 项。系统[丢弃的回调报告](https://developer.android.com/reference/android/view/Window.OnFrameMetricsAvailableListener)和缺少匹配报告的绘制次数分别统计。
+- 关闭报告后，可以从「查看报告」返回。旋转屏幕会保留选择。离开测量页会取消本轮，恢复原来的播放位置，保留上次完整结果。
+
+选择「导出记录」，将 JSON 保存到系统文件选择器指定的位置。文件只包含样式、Android API 版本、计数和相对时间。字段与输入示例见[记录格式](inspection/README.md)。
 
 ## 构建与验证
 
@@ -36,6 +47,8 @@ adb install -r showcase/build/outputs/apk/androidTest/debug/showcase-debug-andro
 adb shell am instrument -w com.yusd.pixel2dface.showcase.test/com.yusd.pixel2dface.ShowcaseInspection
 ```
 
+在最后一行的 `-w` 后加 `-e measureFrames true`，可运行四种样式的实测、文件导出、重建恢复与键盘定位检查。加 `-e compact true` 可单独将演示窗口切换到 320 dp、170% 字号。测试用的系统文件选择结果由插桩返回，写入后重新读取同一 URI 的 JSON。
+
 在上面最后一行的 `-w` 后追加 `-e exportFrames true`，测试进程会以每秒 30 帧导出四格画面。调试版缓存目录为 `cache/motion`，文件从 `frame-0.png` 到 `frame-212.png`。本页动图和截图使用 Android 15 模拟器生成。
 
 ## 在浏览器逐帧对比
@@ -44,11 +57,24 @@ adb shell am instrument -w com.yusd.pixel2dface.showcase.test/com.yusd.pixel2dfa
 
 网页显示同一条时间轴上的两款或四款样式。点「失败」，再在画面上轻扫试一次重试。用左右方向键逐帧检查，或以 0.25 倍速查看变形过程。画面录自模拟器，打开本地 HTML 即可使用。
 
+### 逐帧分析
+
+打开「逐帧分析」后，可以用两种方法查找过渡中的关键画面。
+
+1. 在「画面变化」里选中面容光环，点「最大变化」和「标出变化」。这一组录制会停在 3.800 秒。金色区域表示与前一帧相比，红、绿、蓝任一通道变化至少 8 级的像素。首帧作为起点。
+2. 在「窗口耗时」里点「最慢帧」，或拖入 1 至 8 份手机导出的 JSON。方向键逐条查看设备记录。画面选取最近的录制帧，原始采样时间单独显示。CSV 导出会保留两种时间。
+
+![标出四种样式的变化，右侧曲线共用时间刻度](../assets/motion-analysis.png)
+
+网页附带一轮 Android 15 模拟器记录。不同主机、图形后端与负载都会影响耗时。比较改动前后的表现时，建议固定设备和显示设置，多测几轮。
+
 安装上面的独立调试包和测试包后，在仓库根目录运行以下命令。将 `emulator-5554` 换成 `adb devices` 中的测试模拟器编号。
 
 ```sh
 python tools/record_motion.py --serial emulator-5554
 ```
+
+追加 `--measure` 可以同时生成窗口耗时 JSON、报告截图与测试结果，位于输出网页旁的 `measurements` 目录。小屏测试使用 `--compact`。
 
 脚本先运行原生交互测试，再从演示应用缓存取出 213 张 1360 × 976 的四格画面。JDK 17 将它们打包到 `showcase/build/motion.html`。已经有原始画面时也可单独执行导出。
 
@@ -70,7 +96,9 @@ npm run compact
 npm test -- ../../showcase/build/motion-compact.html
 ```
 
-浏览器测试把四个画布还原为原始分辨率，逐帧对比 RGBA 数据，合计核对 852 个样式画面。还会覆盖九种窗口宽度、快速拖动、点击和轻扫重试、倍速、循环及减少动态效果。使用 WebKit 时先执行 `npx playwright install webkit`，再设置 `ENGINE=webkit` 运行相同命令。
+浏览器测试把四个画布还原为原始分辨率，逐帧对比 RGBA 数据，合计核对 852 个样式画面与 852 张变化标注。还会检查 11 种分析面板宽度、快速拖动、点击和轻扫重试、倍速、循环、减少动态效果、帧记录导入、临界时间和 CSV 数值。使用 WebKit 时先执行 `npx playwright install webkit`，再设置 `ENGINE=webkit` 运行相同命令。
+
+[Motion showcase](../.github/workflows/showcase.yml) 在 API 29 和 35 上运行设备检查。成功后可从 Actions 下载 `Motion-showcase`，其中包含本次构建的独立演示 APK 与离线 HTML。`Frame-checks-API-*` 保存对应模拟器的测量结果。
 
 ## 主应用的运行检查
 

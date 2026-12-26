@@ -23,6 +23,7 @@ final class MotionStage extends View {
     private int style = -1, time;
     private float startX, startY;
     private boolean motion;
+    private FrameTrace.Collector capture;
 
     MotionStage(Context context) {
         super(context);
@@ -31,6 +32,8 @@ final class MotionStage extends View {
         hairline.setStyle(Paint.Style.STROKE);
         hairline.setStrokeWidth(.7f * density);
     }
+
+    void record(FrameTrace.Collector collector) { capture = collector; }
 
     void update(int selected, int position, boolean animate) {
         if (style != selected) {
@@ -59,6 +62,7 @@ final class MotionStage extends View {
     }
 
     @Override protected void onDraw(Canvas canvas) {
+        if (capture != null) capture.drawing(getDrawingTime(), time);
         float w = getWidth(), h = getHeight();
         canvas.drawRect(0, 0, w, h, sky);
         canvas.drawPath(contours, hairline);
@@ -76,6 +80,7 @@ final class MotionStage extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
+        if (!isEnabled()) return false;
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
                 startX = event.getX();

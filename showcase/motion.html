@@ -127,6 +127,7 @@ footer{display:flex;gap:8px 20px;color:#9dabbe;justify-content:space-between;fon
 @media(prefers-reduced-motion:no-preference){
   button,select{transition:background .16s,color .16s}
 }
+__INSPECTION_CSS__
 </style>
 </head>
 <body>
@@ -146,13 +147,20 @@ footer{display:flex;gap:8px 20px;color:#9dabbe;justify-content:space-between;fon
   <header class="line">
     <div class="brand line">
       <span aria-hidden="true" class="mark"><svg viewBox="0 0 28 28"><path d="M6 9V6h3m10 0h3v3m0 10v3h-3M9 22H6v-3M10 11v2m8-2v2m-8 4q4 4 8 0"/></svg></span>
-      <div><h1>锁屏动画对比</h1><p class="subhead">Android Canvas 录制，请切换样式对照同一帧。</p></div>
+      <div><h1>锁屏动画对比</h1><p class="subhead">同一时刻的四种反馈，录自 Android Canvas。</p></div>
     </div>
+    <div class="tools line">
     <div class="switcher line" role="group" aria-label="对比方式">
       <button id="pair" aria-pressed="true">双款对比</button>
       <button id="all" aria-pressed="false">四款同看</button>
     </div>
+    <button id="inspect" aria-expanded="false" aria-controls="inspection">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18v-5m4 5V8m5 10V3m5 15V9m4 9v-6"/></svg>逐帧分析
+    </button>
+    </div>
   </header>
+  <div class="workbench">
+  <div class="screen">
   <div class="stages" id="stages"></div>
   <template id="item">
     <figure class="card">
@@ -194,14 +202,55 @@ footer{display:flex;gap:8px 20px;color:#9dabbe;justify-content:space-between;fon
       </div>
     </div>
   </section>
+  </div>
+    <aside id="inspection" aria-label="逐帧分析" hidden>
+      <div class="line modes">
+        <div class="line" role="group" aria-label="分析内容">
+          <button id="pixels-tab" aria-pressed="true">画面变化</button>
+          <button id="timing-tab" aria-pressed="false">窗口耗时</button>
+        </div>
+        <button id="close-inspection" aria-label="收起分析" title="收起分析">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="line context"><span id="legend"></span><span id="scale" class="code"></span></div>
+      <div id="tracks"></div>
+      <div class="axis code"><span>0</span><span>1.80</span><span>3.52</span><span>5.32</span><span>7.10 s</span></div>
+      <div class="line pick">
+        <strong id="metric"></strong><button type="button" id="peak"></button>
+      </div>
+      <p id="coordinate" class="code"></p>
+      <p id="run-detail" hidden></p>
+      <div id="readings" hidden>
+        <dl id="stats"></dl>
+        <p id="dataset"></p>
+      </div>
+      <div class="line actions">
+        <button id="earlier" aria-label="前一条" title="前一条"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+        <button id="later" aria-label="后一条" title="后一条"><svg aria-hidden="true"><use href="#i-forward"/></svg></button>
+        <button id="highlight" aria-pressed="false">标出变化</button>
+        <button id="save-csv">导出 CSV</button>
+      </div>
+      <div class="line sources">
+        <input type="file" id="files" accept=".json,application/json" multiple hidden>
+        <button id="upload">导入帧记录</button><button id="restore" hidden>恢复样本</button>
+        <span id="drag-tip">可拖入 1 至 8 份 Android 帧记录</span>
+      </div>
+      <p id="drop-status" role="status"></p>
+      <p id="explanation"></p>
+    </aside>
+  </div>
   <footer>
     <span>模拟识别结果。画面来自 Android 15 模拟器，离线播放。</span>
     <span>空格播放或暂停，左右方向键逐帧查看。</span>
   </footer>
 </main>
 <script type="application/json" id="recording">__MOTION_RECORDING__</script>
+<script type="application/json" id="reports">__FRAME_REPORTS__</script>
 <script>
 'use strict';
+
+__INSPECTION_SCRIPTS__
 const $ = selector => document.querySelector(selector);
 const data = JSON.parse($('#recording').textContent);
 $('#recording').remove();
@@ -334,6 +383,7 @@ function update(position) {
     area.setAttribute('aria-label', name + '，' + action);
     area.style.touchAction = canRetry ? 'pan-x pinch-zoom' : 'manipulation';
   });
+  if (position === frame) inspection.sync(position, playing);
 }
 
 function controls() {
@@ -392,7 +442,7 @@ slider.oninput = () => seek(Number(slider.value));
 slider.addEventListener('pointerdown', stop);
 samples.forEach(button => { button.onclick = () => seek(Number(button.dataset.sample)); });
 document.addEventListener('keydown', event => {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('select,input')) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('select,input') || event.target.closest('#inspection')) return;
   if (event.code === 'Space' && !event.target.closest('button')) {
     event.preventDefault();
     toggle();
@@ -406,6 +456,15 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stop(
 window.addEventListener('pagehide', stop);
 motion.addEventListener('change', stop);
 for (let i = 0; i < 4; i++) cards.push(makeCard(i));
+const inspection = installInspection({
+  cards, data, styles, slider, seek, stop, fragment, base,
+  selection: () => full ? [0,1,2,3] : [...pair],
+  reveal(style) {
+    if (full || pair.includes(style)) return;
+    pair[0] = style;
+    layout();
+  }
+});
 layout();
 </script>
 </body>

@@ -1,0 +1,91 @@
+name: Motion showcase
+
+on:
+  push:
+    branches: [main, 'codex/**']
+    paths:
+      - 'showcase/**'
+      - 'app/src/main/java/com/yusd/pixel2dface/**'
+      - 'tools/ExportMotion.java'
+      - 'tools/record_motion.py'
+      - 'tools/playback/**'
+      - '.github/workflows/showcase.yml'
+      - 'gradle/**'
+      - '*.gradle'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    name: Capture and inspect on API ${{ matrix.api }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 29
+            options: '--compact'
+          - api: 35
+            options: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Build the isolated player and instrumentation
+        run: |
+          ./gradlew :showcase:testDebugUnitTest :showcase:lintRelease :showcase:assembleDebug :showcase:assembleDebugAndroidTest :showcase:assembleRelease
+      - name: Give the runner access to hardware acceleration
+        run: sudo setfacl -m "u:$USER:rw" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          profile: pixel_5
+          disable-animations: false
+          emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-front none -camera-back none
+          script: |
+            adb -s emulator-5554 install -r showcase/build/outputs/apk/debug/showcase-debug.apk
+            adb -s emulator-5554 install -r showcase/build/outputs/apk/androidTest/debug/showcase-debug-androidTest.apk
+            python3 tools/record_motion.py --serial emulator-5554 --measure ${{ matrix.options }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.api == 35
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Compress the recording and compare every pixel
+        if: matrix.api == 35
+        working-directory: tools/playback
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm run compact
+          npm test -- ../../showcase/build/motion-compact.html
+          mkdir -p ../../showcase/build/demo
+          cp ../../showcase/build/outputs/apk/release/showcase-release.apk ../../showcase/build/demo/
+          cp ../../showcase/build/motion-compact.html ../../showcase/build/demo/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.api == 35
+        with:
+          name: Motion-showcase
+          path: showcase/build/demo/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Frame-checks-API-${{ matrix.api }}
+          path: |
+            showcase/build/measurements
+            showcase/build/test-results/testDebugUnitTest/*.xml
+            showcase/build/reports/lint-results-release.*
+          if-no-files-found: ignore
+          retention-days: 14

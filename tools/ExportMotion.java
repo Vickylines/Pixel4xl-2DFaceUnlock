@@ -15,10 +15,13 @@ import javax.imageio.ImageIO;
 public final class ExportMotion {
     private static final int FRAMES = 213;
     private static final int STYLES = 4;
+    private static final int THRESHOLD = 8;
     private static final String MARKER = "__MOTION_RECORDING__";
 
     private final Map<String, Integer> images = new LinkedHashMap<>();
     private final int[][] reference = new int[STYLES][];
+    private final int[][] previous = new int[STYLES][];
+    private final int[][] change = new int[FRAMES][STYLES];
     private final int width;
     private final int height;
     private final BufferedImage background;
@@ -41,10 +44,23 @@ public final class ExportMotion {
     }
 
     // Every frame is independent. A seek requires the common background and at most one patch per style.
-    private String patch(int[] pixels, int[] base) throws IOException {
+    private String patch(int[] pixels, int n, int style) throws IOException {
+        int[] base = reference[style];
+        if (n == 0) previous[style] = pixels.clone();
+        int[] prior = previous[style];
+        int changed = 0;
         int left = width, right = -1, top = height, bottom = -1;
         for (int index = 0; index < pixels.length; index++) {
             if ((pixels[index] >>> 24) != 255) throw new IOException("Expected opaque Android stage");
+            int current = pixels[index], before = prior[index];
+            if (current != before) {
+                if (Math.abs((current & 255) - (before & 255)) >= THRESHOLD
+                        || Math.abs((current >>> 8 & 255) - (before >>> 8 & 255)) >= THRESHOLD
+                        || Math.abs((current >>> 16 & 255) - (before >>> 16 & 255)) >= THRESHOLD) {
+                    changed++;
+                }
+                prior[index] = current;
+            }
             if (pixels[index] == base[index]) {
                 pixels[index] = 0;
                 continue;
@@ -56,6 +72,7 @@ public final class ExportMotion {
             top = Math.min(top, y);
             bottom = Math.max(bottom, y);
         }
+        change[n][style] = changed;
         if (right < 0) return "null";
         int w = right - left + 1;
         int h = bottom - top + 1;
@@ -65,21 +82,37 @@ public final class ExportMotion {
         return "[" + id + "," + left + "," + top + "]";
     }
 
-    private String frame(BufferedImage source) throws IOException {
+    private String frame(int n, BufferedImage source) throws IOException {
         if (source.getWidth() != width * 2 || source.getHeight() != height * 2)
             throw new IOException("Frame dimensions changed during capture");
         List<String> layers = new ArrayList<>();
-        for (int i = 0; i < STYLES; i++) layers.add(patch(read(source, i), reference[i]));
+        for (int i = 0; i < STYLES; i++) layers.add(patch(read(source, i), n, i));
         return "[" + String.join(",", layers) + "]";
     }
 
     private String encode(Path input) throws IOException {
         List<String> frames = new ArrayList<>();
         for (int n = 0; n < FRAMES; n++) {
-            frames.add(frame(ImageIO.read(input.resolve("frame-" + n + ".png").toFile())));
+            frames.add(frame(n, ImageIO.read(input.resolve("frame-" + n + ".png").toFile())));
         }
-        return "{\"base\":\"" + png(background) + "\",\"frames\":[" + String.join(",", frames)
+        return "{\"threshold\":" + THRESHOLD + ",\"change\":" + java.util.Arrays.deepToString(change)
+            + ",\"base\":\"" + png(background) + "\",\"frames\":[" + String.join(",", frames)
             + "],\"images\":[\"" + String.join("\",\"", images.keySet()) + "\"]}";
+    }
+
+    private static String inspection(String filename) throws IOException {
+        return Files.readString(Path.of("showcase/inspection").resolve(filename), StandardCharsets.UTF_8);
+    }
+
+    private static String bundle(String page) throws IOException {
+        List<String> reports = new ArrayList<>();
+        for (int i = 0; i < STYLES; i++) reports.add(inspection("samples/" + i + ".json").trim());
+        String examples = String.join(",", reports).replace("<", "\\u003c");
+        String scripts = inspection("trace.js") + "\n" + inspection("difference.js") + "\n" + inspection("plot.js")
+                + "\n" + inspection("inspector.js");
+        return page.replace("__INSPECTION_CSS__", inspection("inspector.css"))
+                .replace("__FRAME_REPORTS__", "[" + examples + "]")
+                .replace("__INSPECTION_SCRIPTS__", scripts);
     }
 
     public static void main(String[] args) throws IOException {
@@ -94,7 +127,7 @@ public final class ExportMotion {
         ExportMotion export = new ExportMotion(last);
         String recording = export.encode(input);
         Files.createDirectories(output.getParent());
-        Files.writeString(output, page.replace(MARKER, recording), StandardCharsets.UTF_8);
+        Files.writeString(output, bundle(page).replace(MARKER, recording), StandardCharsets.UTF_8);
         System.out.printf("%d frames, %d styles, %d PNG patches, %,d bytes%n",
             FRAMES, STYLES, export.images.size(), Files.size(output));
     }

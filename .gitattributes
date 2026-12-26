@@ -8,10 +8,15 @@ gradlew text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
 *.md text eol=lf
+showcase/motion.html text eol=lf
+showcase/inspection/*.js text eol=lf
+showcase/inspection/*.css text eol=lf
+showcase/inspection/samples/*.json text eol=lf
+tools/playback/*.mjs text eol=lf
+tools/record_motion.py text eol=lf
 
 *.bat text eol=crlf
 *.ps1 text eol=crlf
 
 *.jar binary
 *.apk binary
-

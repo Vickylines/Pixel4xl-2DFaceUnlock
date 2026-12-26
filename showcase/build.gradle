@@ -26,8 +26,8 @@ android {
         applicationId "com.yusd.pixel2dface.showcase"
         minSdk 29
         targetSdk 36
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
         testInstrumentationRunner "com.yusd.pixel2dface.ShowcaseInspection"
     }
     sourceSets.main.java.srcDir(rendererDir)

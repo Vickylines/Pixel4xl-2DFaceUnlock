@@ -4,6 +4,7 @@ import {resolve, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {chromium, webkit} from 'playwright';
 import sharp from 'sharp';
+import {compareSourceFrames,verifyInspection} from './verify-inspection.mjs';
 
 const input = resolve(process.argv[2] || '../../showcase/build/motion.html');
 const reference = resolve(process.argv[3] || '../../showcase/build/motion-frames');
@@ -36,6 +37,7 @@ async function layout(width) {
 }
 
 // Reassemble all four full-resolution canvases, independent of CSS scaling.
+let source;
 async function checkPixels(index) {
   const actual = await page.evaluate(async () => {
     const surface = document.createElement('canvas');
@@ -49,12 +51,16 @@ async function checkPixels(index) {
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('');
   });
   const pixels = await sharp(join(reference,'frame-' + index + '.png')).ensureAlpha().raw().toBuffer();
+  source.record(index,pixels);
   assert.equal(actual, createHash('sha256').update(pixels).digest('hex'), 'Frame ' + index);
 }
 
 async function compare() {
   await page.goto(pathToFileURL(input).href);
   await position(27);
+  const recording = await page.evaluate(() => ({change:data.change,threshold:data.threshold}));
+  assert.equal(recording.threshold,8);
+  source = compareSourceFrames(recording);
   assert.equal(await page.locator('.card:visible').count(), 2);
   for (const width of [1440,1080,868,667,590,440,390,350,320]) await layout(width);
   await layout(1080);
@@ -95,6 +101,7 @@ async function compare() {
   await position(target);
   await checkPixels(target);
   console.log('PASS 213 frames, 852 panels, rapid seeks, style swaps and nine display widths');
+  await verifyInspection(page,{seek,position,layout},recording,source.masks);
 }
 
 async function playback() {

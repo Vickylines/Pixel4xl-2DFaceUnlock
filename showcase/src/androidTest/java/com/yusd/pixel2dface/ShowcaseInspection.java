@@ -3,6 +3,7 @@ package com.yusd.pixel2dface;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -10,6 +11,8 @@ import android.graphics.Canvas;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 import android.view.MotionEvent;
 import android.animation.ValueAnimator;
 import java.util.concurrent.FutureTask;
@@ -20,13 +23,37 @@ import java.util.Arrays;
 
 /** Exercises the actual packaged demo on an emulator with no lock-screen module installed. */
 public final class ShowcaseInspection extends Instrumentation {
-    private ShowcaseActivity activity;
-    private boolean export;
+    private volatile ShowcaseActivity activity;
+    private boolean export, measure, compact;
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         export = args != null && "true".equals(args.getString("exportFrames"));
+        measure = args != null && "true".equals(args.getString("measureFrames"));
+        compact = args != null && "true".equals(args.getString("compact"));
         start();
+    }
+
+    @Override public Activity newActivity(ClassLoader loader, String name, Intent intent)
+            throws ClassNotFoundException, InstantiationException, IllegalAccessException {
+        Activity owner = super.newActivity(loader, name, intent);
+        if (compact && owner instanceof ShowcaseActivity) {
+            // Adjust the target activity only. System density and user preferences stay intact.
+            Configuration preview = new Configuration();
+            preview.fontScale = 1.7f;
+            int width = getTargetContext().getResources().getDisplayMetrics().widthPixels;
+            int height = getTargetContext().getResources().getDisplayMetrics().heightPixels;
+            preview.screenWidthDp = 320;
+            preview.screenHeightDp = 320 * height / width;
+            preview.densityDpi = width / 2;
+            owner.applyOverrideConfiguration(preview);
+        }
+        return owner;
+    }
+
+    @Override public void callActivityOnResume(Activity owner) {
+        super.callActivityOnResume(owner);
+        if (owner instanceof ShowcaseActivity current) activity = current;
     }
 
     @Override public void onStart() {
@@ -61,6 +88,11 @@ public final class ShowcaseInspection extends Instrumentation {
             }
             tap("style-0");
             capture("scan");
+            checkLabels(activity.getWindow().getDecorView());
+            if (compact) {
+                Configuration active = activity.getResources().getConfiguration();
+                require(active.screenWidthDp == 320 && active.fontScale == 1.7f, "320 dp / 170% font");
+            }
             tap("step-1");
             require(find("stage").getContentDescription().toString().contains("上滑重试"), "Retry hint");
             capture("failure");
@@ -76,13 +108,32 @@ public final class ShowcaseInspection extends Instrumentation {
             tap("step-0");
             capture("island");
             if (export) exportFrames();
-            result.putString("stream", "PASS: four styles, play, pause, drag, position retention, swipe and tap retry, success, zero permissions and providers.\n");
+            String metrics = measure ? new FrameInspection(this, activity).run() : "";
+            result.putString("stream", "PASS: four styles, play, pause, drag, position retention, swipe and tap retry, success, zero permissions and providers.\n" + metrics);
             status = Activity.RESULT_OK;
         } catch (Throwable e) {
             result.putString("stream", "FAIL: " + e + "\n");
         } finally {
             if (activity != null) runOnMainSync(() -> activity.finish());
             finish(status, result);
+        }
+    }
+
+    static void checkLabels(View root) {
+        if (root.getVisibility() != View.VISIBLE) return;
+        if (root instanceof TextView text && text.length() > 0) {
+            android.text.Layout layout = text.getLayout();
+            String message = "Clipped text on " + text.getTag() + " " + text.getText();
+            require(layout != null && layout.getHeight() <= text.getHeight()
+                    - text.getCompoundPaddingTop() - text.getCompoundPaddingBottom(), message);
+            for (int line = 0; line < layout.getLineCount(); line++) {
+                require(layout.getEllipsisCount(line) == 0 && layout.getLineMax(line) <= layout.getWidth() + 1,
+                        message + ", width " + layout.getLineMax(line) + "/" + layout.getWidth()
+                                + ", line [" + text.getText().subSequence(layout.getLineStart(line), layout.getLineEnd(line)) + "]");
+            }
+        }
+        if (root instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) checkLabels(group.getChildAt(i));
         }
     }
 
