@@ -1,0 +1,35 @@
+#case-note{padding:0 0 18px;display:flex;align-items:center;gap:16px 28px;color:var(--dim);font-size:14px}
+#case-note>div:first-child{flex:1}
+#case-note h2{font-size:17px;color:var(--ink);margin-bottom:4px}
+.result span{color:var(--dim)}
+.result div{white-space:nowrap;font-size:20px;line-height:1.5}
+.result b{font-weight:400}
+.result samp{font:600 21px/1.5 var(--mono);color:var(--gold)}
+.result samp:last-child{color:var(--mint)}
+.working progress{display:block;width:210px;height:9px;margin-top:8px;accent-color:var(--mint)}
+#case-jump{border:1px solid #95ffee40}
+body:not(.ready) #workspace,body:not(.ready) #overview{display:none}
+.options::before{content:"轻锁";font-weight:600;padding-inline:2px}
+@media(max-width:940px){
+  #case-note{flex-wrap:wrap;gap:10px 24px}
+  #case-note>div:first-child{flex-basis:100%}
+}
+@media(max-width:785px){
+  .options::before{display:none}
+}
+@media(max-width:600px){
+  header .tools{width:auto}
+  header{gap:5px}
+  header .primary{font-size:13px}
+  h1{gap:7px;font-size:19px}
+  #case-note{padding:1px 7px 14px;justify-content:space-between;gap:10px;font-size:13px}
+  #case-note h2{font-size:15px}
+  #case-jump{padding:0 11px}
+  .result samp{font-size:18px}
+}
+@media(max-width:375px){
+  h1 svg{width:23px}
+  #case-note{gap:8px 4px}
+  #case-jump{font-size:12px;padding:0 8px}
+  .result samp{font-size:16px}
+}

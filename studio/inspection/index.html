@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>逐帧画面对照</title>
+<style>/* inspection */</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>
+      <svg viewBox="0 0 36 36" aria-hidden="true"><rect x="3" y="7" width="23" height="22" rx="6"/><rect x="10" y="7" width="23" height="22" rx="6"/><path d="M18 3v30" stroke-dasharray="2 4"/></svg>
+      逐帧画面对照
+    </h1>
+    <div class="tools">
+      <select id="engine" aria-label="浏览器版本"></select>
+      <button class="primary" id="save" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v4q0 1 1 1h14q1 0 1-1v-4M12 3v12M7 10l5 5 5-5"/></svg>
+        保存对照图
+      </button>
+    </div>
+  </header>
+  <!-- introduction -->
+  <section id="workspace" aria-label="帧画面">
+    <div class="options">
+      <div id="styles" class="group" role="group" aria-label="动画样式"></div>
+      <div class="tools">
+        <div class="group" role="group" aria-label="显示方式" id="modes">
+          <button>原图</button><button>轮廓差异</button><button>颜色差异</button>
+        </div>
+        <select id="zoom" aria-label="查看倍率">
+          <option value="0">适应画面</option>
+          <option value="1">1 倍</option><option value="2">2 倍</option>
+          <option value="4">4 倍</option><option value="8">8 倍</option>
+        </select>
+      </div>
+    </div>
+    <div class="pictures"></div>
+    <div class="key">
+      <p id="legend"></p>
+      <button id="pin" title="点击画面固定像素，按 Esc 取消" aria-pressed="false">点画面固定像素</button>
+    </div>
+    <div class="transport">
+      <div class="buttons">
+        <button id="prev" aria-label="上一帧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5 8.5 12 19 19z"/></svg></button>
+        <output id="position"></output>
+        <button id="next" aria-label="下一帧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 5l10.5 7L5 19z"/></svg></button>
+        <output id="elapsed"></output>
+        <span id="phase"></span>
+        <span id="total"></span>
+      </div>
+      <div class="tools">
+        <button id="peak">最慢帧</button>
+        <button id="worst">当前偏差最大</button>
+        <button id="gain" class="accent">改善最大</button>
+      </div>
+    </div>
+    <div class="plot-top">
+      <div class="group" role="group" aria-label="图表" id="graphs">
+        <button id="metric" aria-pressed="true">轮廓偏差</button>
+        <button id="cost" aria-pressed="false">窗口耗时</button>
+      </div>
+      <div id="keys"></div>
+      <button id="zoom-axis" hidden>放大到 1 秒</button>
+    </div>
+    <div id="plot">
+      <canvas aria-hidden="true"></canvas>
+      <div id="rail" role="slider" aria-label="查看采样帧" tabindex="0" aria-valuemin="1" aria-orientation="horizontal">
+        <i></i>
+      </div>
+    </div>
+    <section id="timing" aria-label="Android 采样" hidden>
+      <div id="frame-chart" role="slider" aria-label="按动画时刻选择实测帧" aria-orientation="horizontal" aria-valuemin="1" tabindex="0">
+        <canvas aria-hidden="true"></canvas><i aria-hidden="true"></i>
+      </div>
+      <div class="chart-foot">
+        <div class="guide">
+          <span class="dot" style="--tone:#87bffa">窗口耗时</span>
+          <span class="dot" style="--tone:#ffffff" id="system">系统预算</span>
+          <span class="dot" style="--tone:#ffb96e" id="late">超时</span>
+        </div>
+        <button id="skip" class="accent">下一个超时帧</button>
+      </div>
+      <dl>
+        <div><dt>窗口总耗时</dt><dd id="window-ms"></dd></div>
+        <div><dt>绘制</dt><dd id="draw-ms"></dd></div>
+        <div><dt>GPU</dt><dd id="gpu-ms"></dd></div>
+        <div><dt>系统预算</dt><dd id="limit-ms"></dd></div>
+        <div><dt>采样偏移</dt><dd id="offset-ms"></dd></div>
+      </dl>
+      <div class="save-timing">
+        <p id="source-run"></p>
+        <button id="download" class="accent">保存实测报告</button>
+      </div>
+    </section>
+  </section>
+  <section id="overview" aria-label="比较全部样式">
+    <div class="section-head">
+      <div><h2>整段动画</h2><span id="totals"></span></div>
+      <button id="metrics-csv" class="accent" title="保存每次采样的窗口耗时、交集、并集、交并比和颜色误差">导出对照 CSV</button>
+    </div>
+    <table>
+      <thead><tr><th>样式</th><th>帧数</th><th id="prev-title">原版交并比</th><th>当前交并比</th><th>颜色误差</th><th>偏差最大帧</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+  <details>
+    <summary>画面来源和计算方法</summary>
+    <p id="source"></p>
+    <p>Android 测量结束后，以每条记录对应的毫秒位置在透明画布上重绘。浏览器使用同一时序和同一画布大小。窗口耗时来自 Android 记录，画面由绘图代码生成。</p>
+    <p>轮廓取透明度通道达到 24 的像素。交并比是共同覆盖数除以任一方覆盖数。整段统计先累加交集和并集，再取比值。轮廓偏差是 100% 减去交并比。</p>
+    <p>颜色误差取并集内预乘透明度的红、绿、蓝及透明度四通道平均绝对差，范围为 0 至 255。颜色差异视图标出任一通道相差至少 12 的像素。点画面可读取原始 RGBA 数值。</p>
+    <p>偏差图横轴为帧序号，耗时图横轴为动画时刻。超时指窗口总耗时达到或超过当帧的系统预算。来源为模拟器测量，设备负载会影响读数。导出的实测报告可以离线查看、重放时序和保存 CSV。</p>
+    <p>用方向键前后逐帧查看。聚焦图表后，Home 和 End 跳至首尾，Page Up 和 Page Down 每次移动十帧。</p>
+  </details>
+  <!-- licenses -->
+  <p id="error" role="alert"></p>
+</main>
+<template id="panel">
+  <figure>
+    <figcaption></figcaption>
+    <div class="art"><canvas width="372" height="258"></canvas><i hidden></i></div>
+    <div class="caption"><b></b><span></span></div>
+    <output></output>
+  </figure>
+</template>
+<script id="studio" type="application/json">/* studio */</script>
+<script id="recording" type="application/json">/* packets */</script>
+<script>/* viewer */</script>
+</body>
+</html>

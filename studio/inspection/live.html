@@ -1,0 +1,15 @@
+<section id="case-note" aria-label="轻锁绘制对照">
+  <div>
+    <h2>半透明阴影</h2>
+    <p>原版多乘了一次画笔透明度，锁的边缘变淡。修复后，半透明阴影按自身的透明度绘制。</p>
+  </div>
+  <div class="result" hidden>
+    <span>本机重绘 <b id="case-count"></b> 帧的交并比</span>
+    <div><samp id="case-before"></samp><span aria-hidden="true"> → </span><samp id="case-after"></samp></div>
+  </div>
+  <div class="working" role="status">
+    <label for="case-progress">本机正在重绘两版画面</label>
+    <progress id="case-progress"></progress>
+  </div>
+  <button hidden id="case-jump" class="accent">查看 3.200 秒</button>
+</section>
