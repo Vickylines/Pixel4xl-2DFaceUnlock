@@ -255,7 +255,7 @@ const $ = selector => document.querySelector(selector);
 const data = JSON.parse($('#recording').textContent);
 $('#recording').remove();
 const styles = ['面容光环', '灵动岛', '聚焦', '轻锁'];
-const last = data.frames.length - 1, fps = 30, duration = data.frames.length / fps;
+const last = data.frames.length - 1, fps = 30;
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const samples = Array.from(document.querySelectorAll('[data-sample]'));
 const stage = $('#stages'), slider = $('#position');
@@ -402,16 +402,18 @@ function seek(n) {
   paint();
 }
 function animate(now) {
-  const time = anchor + (now - start) / 1000 * Number($('#rate').value);
-  if (time >= duration && !repeat) { seek(last); return; }
-  frame = Math.min(last, Math.floor((time % duration) * fps));
+  // A refresh timestamp can predate the click that scheduled its callback.
+  // Keep the anchor in whole frames so a resume never rounds back one picture.
+  const next = anchor + Math.max(0, now - start) * fps * Number($('#rate').value) / 1000;
+  if (next >= data.frames.length && !repeat) { seek(last); return; }
+  frame = Math.floor(next % data.frames.length);
   paint();
   raf = requestAnimationFrame(animate);
 }
 function play(from) {
   cancelAnimationFrame(raf);
   frame = from;
-  anchor = from / fps;
+  anchor = from;
   start = performance.now();
   playing = true;
   controls();

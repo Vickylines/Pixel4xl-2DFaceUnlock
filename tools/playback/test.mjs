@@ -14,7 +14,7 @@ const browser = process.env.ENGINE === 'webkit'
 const page = await browser.newPage({viewport:{width:1440,height:940}, locale:'zh-CN'});
 const issues = [];
 page.setDefaultTimeout(20000);
-page.on('pageerror', error => issues.push(error.message));
+page.on('pageerror', error => issues.push(error.stack || error.message));
 page.on('console', entry => { if (entry.type() === 'error') issues.push(entry.text()); });
 await page.route(/^https?:/, route => {
   issues.push(route.request().url());
@@ -105,6 +105,22 @@ async function compare() {
 }
 
 async function playback() {
+  const resumed = await page.evaluate(() => {
+    const schedule = window.requestAnimationFrame;
+    let tick;
+    window.requestAnimationFrame = callback => { tick = callback; return 0; };
+    try {
+      return [0,1,123].map(from => {
+        play(from);
+        tick(start - 16);
+        const first = frame;
+        tick(start + 100);
+        stop();
+        return [first, frame];
+      });
+    } finally { window.requestAnimationFrame = schedule; }
+  });
+  assert.deepEqual(resumed, [[0,3],[1,4],[123,126]]);
   await seek(212);
   assert.ok(await page.locator('#next').isDisabled());
   await page.emulateMedia({reducedMotion:'no-preference'});
