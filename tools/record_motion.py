@@ -40,7 +40,8 @@ def inspect(adb, operation, compact, scene=None, reference=False):
         flags.extend(["-e", "compact", "true"])
     result = subprocess.run(adb + ["shell", "am", "instrument", "-w", *flags, TEST],
                             stdout=subprocess.PIPE, timeout=900 if reference else 360, check=True).stdout
-    expected = b"PASS: style 3" if operation == "measureFrames" else b"PASS: four styles"
+    expected = {"measureFrames": b"PASS: style 3", "exportFrames": b"PASS: four styles",
+                "batchFrames": b"PASS: batch captured"}[operation]
     if expected not in result:
         raise RuntimeError(result.decode(errors="replace"))
     print(result.decode().strip(), flush=True)
@@ -71,7 +72,8 @@ def measure(adb, folder, compact, scene=None, reference=False):
     result = inspect(adb, "measureFrames", compact, scene, reference)
     counts = []
     folder.mkdir(parents=True, exist_ok=True)
-    names = [f"trace-{i}.json" for i in range(4)] + [f"report-{i}.png" for i in range(4)]
+    names = [f"trace-{i}.json" for i in range(4)] + [f"report-{i}.png" for i in range(4)] + ["comparison.json"]
+    records = []
     if scene is not None:
         (folder / "scene.json").write_bytes(scene)
         names.extend(["scenes.png", "imported.png"])
@@ -80,10 +82,15 @@ def measure(adb, folder, compact, scene=None, reference=False):
         if name.endswith(".png"):
             if not data.startswith(b"\x89PNG"):
                 raise RuntimeError(f"Invalid screenshot {name}")
+        elif name == "comparison.json":
+            group = json.loads(data)
+            if group["format"] != "motion-comparison" or group["records"] != records:
+                raise RuntimeError("Comparison and individual Android exports differ")
         else:
             trace = json.loads(data)
             if trace["format"] != "motion-frames" or not trace["frames"]:
                 raise RuntimeError(f"Invalid measurement {name}")
+            records.append(trace)
             counts.append(len(trace["frames"]))
         (folder / name).write_bytes(data)
     if reference:
@@ -92,10 +99,21 @@ def measure(adb, folder, compact, scene=None, reference=False):
     print(folder, flush=True)
 
 
+def batch(adb, folder, compact):
+    result = inspect(adb, "batchFrames", compact)
+    collect(adb, "motion", folder, {"batch.json", "batch-retained.json", "batch-progress.png", "batch-results.png"})
+    content = (folder / "batch.json").read_bytes()
+    if content != (folder / "batch-retained.json").read_bytes() or len(json.loads(content)["records"]) != 4:
+        raise RuntimeError("An interruption changed the previous batch")
+    (folder / "checks.txt").write_bytes(result)
+    print(folder, flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True, help="Android emulator selected for the showcase tests")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--batch", action="store_true", help="Measure four styles and verify interruption recovery")
     mode.add_argument("--measure", action="store_true", help="Measure in a fresh process after recording")
     mode.add_argument("--measure-only", action="store_true", help="Verify JSON and screenshots only")
     mode.add_argument("--scene", type=Path, help="Import a Studio JSON file and measure its four styles")
@@ -107,6 +125,9 @@ def main():
     output = args.output.resolve()
     if args.reference and not args.scene:
         parser.error("--reference requires --scene")
+    if args.batch:
+        batch(adb, output.parent / "batch-measurements", args.compact)
+        return
     if args.scene:
         with args.scene.open("rb") as document:
             data = document.read(4097)

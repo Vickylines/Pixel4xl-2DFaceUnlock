@@ -38,10 +38,14 @@ final class MotionClip {
         return ms < retry ? 1 : 2;
     }
 
+    boolean canRetry(int ms) {
+        return failure >= 0 && ms >= failure + FocusFailure.RETRY_READY_MS && ms < retry;
+    }
+
     String caption(int ms) {
         return switch (phase(ms)) {
             case 0 -> "识别中";
-            case 1 -> ms - failure < FocusFailure.RETRY_READY_MS ? "识别失败" : "上滑重试";
+            case 1 -> canRetry(ms) ? "上滑重试" : "识别失败";
             case 2 -> "重新识别";
             default -> "识别成功";
         };

@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.view.MotionEvent;
 import android.animation.ValueAnimator;
@@ -26,7 +27,7 @@ import java.util.Arrays;
 /** Exercises the actual packaged demo on an emulator with no lock-screen module installed. */
 public final class ShowcaseInspection extends Instrumentation {
     private volatile ShowcaseActivity activity;
-    private boolean export, measure, compact, samples;
+    private boolean export, measure, compact, samples, batch;
     private byte[] scene;
 
     @Override public void onCreate(Bundle args) {
@@ -34,6 +35,7 @@ public final class ShowcaseInspection extends Instrumentation {
         export = args != null && "true".equals(args.getString("exportFrames"));
         measure = args != null && "true".equals(args.getString("measureFrames"));
         compact = args != null && "true".equals(args.getString("compact"));
+        batch = args != null && "true".equals(args.getString("batchFrames"));
         samples = args != null && "true".equals(args.getString("captureSamples"));
         if (args != null && args.containsKey("scene64"))
             scene = android.util.Base64.decode(args.getString("scene64"), android.util.Base64.DEFAULT);
@@ -91,11 +93,13 @@ public final class ShowcaseInspection extends Instrumentation {
             }
             tap("style-0");
             capture("scan");
+            checkPlayerLayout();
             checkLabels(activity.getWindow().getDecorView());
             if (compact) {
                 Configuration active = activity.getResources().getConfiguration();
                 require(active.screenWidthDp == 320 && active.fontScale == 1.7f, "320 dp / 170% font");
             }
+            if (ValueAnimator.areAnimatorsEnabled()) checkRetryThreshold();
             tap("step-1");
             require(find("stage").getContentDescription().toString().contains("上滑重试"), "Retry hint");
             capture("failure");
@@ -112,7 +116,8 @@ public final class ShowcaseInspection extends Instrumentation {
             capture("island");
             if (export) exportFrames();
             String metrics = "";
-            if (scene != null) metrics = new ClipInspection(this, activity).run(scene, measure, samples);
+            if (batch) metrics = new BatchInspection(this, activity).run();
+            else if (scene != null) metrics = new ClipInspection(this, activity).run(scene, measure, samples);
             else if (measure) metrics = new FrameInspection(this, activity).run(MotionClip.RETRY, false);
             result.putString("stream", "PASS: four styles, play, pause, drag, position retention, swipe and tap retry, success, zero permissions and providers.\n" + metrics);
             status = Activity.RESULT_OK;
@@ -121,6 +126,31 @@ public final class ShowcaseInspection extends Instrumentation {
         } finally {
             if (activity != null) runOnMainSync(() -> activity.finish());
             finish(status, result);
+        }
+    }
+
+    private void checkPlayerLayout() {
+        ViewGroup content = activity.findViewById(android.R.id.content);
+        PlayerLayout layout = (PlayerLayout) content.getChildAt(0);
+        ScrollView screen = layout.viewport;
+        int available = screen.getHeight() - screen.getPaddingTop() - screen.getPaddingBottom();
+        int total = screen.getChildAt(0).getHeight();
+        int stage = find("stage").getHeight();
+        float density = activity.getResources().getDisplayMetrics().density;
+        int minimum = Math.round((layout.split ? 174 : 202) * density);
+        require(stage >= minimum, "Short window shrank the preview");
+        require(total == available || total > available && stage == minimum,
+                "Unexpected scroll before all controls fit: " + total + "/" + available + " stage " + stage);
+        for (int i = 0; i < AnimationStyle.COUNT; i++) {
+            View button = find("style-" + i);
+            require(button.getHeight() >= Math.round(48 * density), "Small style target " + i);
+            if (layout.split) {
+                int[] stageLocation = new int[2], buttonLocation = new int[2];
+                find("stage").getLocationOnScreen(stageLocation);
+                button.getLocationOnScreen(buttonLocation);
+                require(buttonLocation[0] >= stageLocation[0] + find("stage").getWidth(),
+                        "Styles must stay beside the animation in landscape");
+            }
         }
     }
 
@@ -173,6 +203,38 @@ public final class ShowcaseInspection extends Instrumentation {
         require(stopped.await(15, TimeUnit.SECONDS), "Timed out waiting for playback");
         require(pausedAt[0] > before && pausedAt[0] < DemoTimeline.END, "Play did not advance to a mid-frame");
         require(position() == pausedAt[0], "Paused frame changed");
+    }
+
+    private void seekTo(int at) throws Exception {
+        runOnMainSync(() -> {
+            Bundle args = new Bundle();
+            args.putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, at);
+            find("time").performAccessibilityAction(
+                    android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(), args);
+        });
+        waitForIdleSync();
+        require(position() == at, "Seek to threshold " + at);
+    }
+
+    private void checkRetryThreshold() throws Exception {
+        int ready = DemoTimeline.FAILURE + FocusFailure.RETRY_READY_MS;
+        seekTo(ready - 1);
+        swipe("stage", .50f, .65f, .50f, .24f);
+        require(position() == ready - 1, "Swipe before hint");
+        int[] result = new int[2];
+        for (int i = 0; i < 2; i++) {
+            final int slot = i;
+            seekTo(ready - 1 + i);
+            runOnMainSync(() -> {
+                find("stage").performClick();
+                result[slot] = ((SeekBar)find("time")).getProgress();
+                find("play").performClick();
+            });
+        }
+        require(result[0] == ready - 1 && result[1] == DemoTimeline.RETRY, "Tap on retry boundary");
+        seekTo(ready);
+        swipe("stage", .50f, .65f, .50f, .24f);
+        require(position() >= DemoTimeline.RETRY, "Swipe on retry boundary");
     }
 
     private int position() throws Exception {

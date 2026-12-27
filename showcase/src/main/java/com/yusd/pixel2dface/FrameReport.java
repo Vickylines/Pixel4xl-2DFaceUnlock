@@ -16,9 +16,9 @@ import java.util.Locale;
 final class FrameReport extends Dialog {
     interface Actions {
         void inspect(int position);
-        void compare(int style, int target);
+        void compare(int style, FramePoint reference);
         void repeat();
-        void save(FrameTrace trace);
+        void save(FrameExport document);
     }
 
     private final DemoUi ui;
@@ -26,20 +26,26 @@ final class FrameReport extends Dialog {
     private final TextView stamp, number;
     private final FrameBreakdown statistics;
     private final FrameDetails details;
+    private final LinearLayout frames;
+    private final FrameComparison comparison;
+    private final Button framesTab, compareTab;
     private final ScrollView scroll;
     private final FramePlot chart;
     private final Button before, after, slowest, overdue;
     private final boolean compact;
     private int index;
+    private FramePoint point;
+    private LinearLayout origin;
+    private TextView alignment, back;
 
-    FrameReport(Context owner, FrameTrace trace, FrameTrace[] results, int selected, Actions actions) {
+    FrameReport(Context owner, FrameTrace trace, FrameTrace[] results, FramePoint selected, Actions actions, boolean showGroup) {
         super(owner, android.R.style.Theme_Material_Dialog_NoActionBar);
         this.trace = trace;
         ui = new DemoUi(getContext());
         statistics = new FrameBreakdown(trace);
         compact = ui.compact();
         setTitle("窗口帧耗时");
-        LinearLayout body = ui.row(true);
+        LinearLayout root = ui.row(true);
 
         LinearLayout heading = ui.row(false);
         LinearLayout name = ui.row(true);
@@ -49,11 +55,35 @@ final class FrameReport extends Dialog {
         number = ui.text("", 13, MUTED, false);
         number.setTag("selected-sample");
         number.setFontFeatureSettings("tnum");
-        name.addView(number,ui.full(2));
+        if (!compact) name.addView(number,ui.full(2));
         heading.addView(name, ui.cell(0));
         heading.addView(action("关闭", "close-report", false, this::dismiss));
-        body.addView(heading, ui.full(0));
-        body.addView(ui.text(trace.clip.summary(), 13, BLUE, false), ui.full(6));
+        root.addView(heading, ui.full(0));
+        if (compact) root.addView(number, ui.full(5));
+        root.addView(ui.text(trace.clip.summary(), 13, BLUE, false), ui.full(6));
+
+        comparison = new FrameComparison(ui, trace, results, (target,reference) -> {
+            if (target == trace) {
+                display(reference);
+                page(false);
+            } else {
+                dismiss();
+                actions.compare(target.style, reference);
+            }
+        }, actions::save);
+        framesTab = action("逐帧查看", "frames-tab", false, () -> page(false));
+        compareTab = action("样式对照", "compare-tab", false, () -> page(true));
+        if (comparison.count > 1) {
+            LinearLayout tabs = ui.row(getContext().getResources().getConfiguration().fontScale > 1.6f);
+            boolean tall = tabs.getOrientation() == LinearLayout.VERTICAL;
+            tabs.addView(framesTab, tall ? ui.full(0) : ui.cell(0));
+            tabs.addView(compareTab, tall ? ui.full(6) : ui.cell(1));
+            root.addView(tabs, ui.full(13));
+            root.addView(comparison.body, ui.full(0));
+        }
+        LinearLayout body = ui.row(true);
+        frames = body;
+        root.addView(body, ui.full(0));
 
         boolean rows = compact || narrowMetrics(trace.frames[trace.slowest].total);
         LinearLayout overview = ui.row(rows);
@@ -93,6 +123,7 @@ final class FrameReport extends Dialog {
         stamp.setFontFeatureSettings("tnum");
         body.addView(stamp, ui.full(14));
         details = new FrameDetails(ui, body, rows);
+        if (comparison.count > 1) addOrigin(body, actions);
         boolean stacked = getContext().getResources().getConfiguration().fontScale > 1.4f;
         LinearLayout picks = ui.row(stacked);
         before = action("上一帧", "prev-frame", false, () -> select(index-1));
@@ -121,11 +152,10 @@ final class FrameReport extends Dialog {
             dismiss();
             actions.repeat();
         }), compact ? ui.full(0) : ui.cell(0));
-        exports.addView(action("导出记录", "save-recording", false, () -> actions.save(trace)),
+        exports.addView(action("导出记录", "save-recording", false, () -> actions.save(new FrameExport(trace))),
                 compact ? ui.full(8) : ui.cell(1));
         body.addView(exports, ui.full(9));
         phases(body);
-        comparison(body, results, actions);
         StringBuilder notes = new StringBuilder("统计覆盖整个演示窗口。P95 是按耗时排序后的第 95 百分位。");
         if (trace.drawings != trace.frames.length) {
             notes.append("另有 ").append(trace.drawings-trace.frames.length).append(" 次绘制缺少匹配报告。");
@@ -133,8 +163,9 @@ final class FrameReport extends Dialog {
         if (trace.droppedReports > 0) notes.append("系统报告传递时丢弃了 ").append(trace.droppedReports).append(" 份。");
         notes.append("将导出的 JSON 拖入动画实验室，可以逐帧回看本轮时序。");
         body.addView(ui.text(notes.toString(), 13, MUTED, false),ui.full(15));
-        select(selected < 0 ? trace.slowest : selected);
-        scroll = ui.sheet(this, body);
+        display(selected);
+        scroll = ui.sheet(this, root);
+        page(showGroup);
     }
 
     private boolean narrowMetrics(long peak) {
@@ -174,36 +205,47 @@ final class FrameReport extends Dialog {
             String text = PHASE_NAMES[i] + "　" + phase.count + " 帧";
             View jump = rowButton(text, phase.p95, PHASE_COLORS[i], "phase-" + i, () -> {
                 select(phase.peak);
-                scroll.smoothScrollTo(0, Math.max(0,chart.getTop() - ui.dp(12)));
+                scroll.smoothScrollTo(0, Math.max(0,frames.getTop() + chart.getTop() - ui.dp(12)));
             });
             jump.setContentDescription(text + "，P95 " + milliseconds(phase.p95) + "，定位最慢帧");
             body.addView(jump,ui.full(6));
         }
     }
 
-    private void comparison(LinearLayout body, FrameTrace[] results, Actions actions) {
-        int count = 0;
-        for (FrameTrace entry : results) if (entry != null) count++;
-        if (count < 2) return;
-        TextView label = ui.text("相同时序的 P95", 15, PAPER, true);
-        label.setTag("style-comparison");
-        label.setAccessibilityHeading(true);
-        body.addView(label,ui.full(19));
-        body.addView(ui.text("选择其他样式，查看最接近当前时刻的采样。",13,MUTED,false),ui.full(4));
-        for (FrameTrace entry : results) {
-            if (entry == null) continue;
-            boolean current = entry == trace;
-            String text = AnimationStyle.name(entry.style);
-            View target = rowButton(text, entry.p95, current ? ACCENT : PAPER, "result-" + entry.style, () -> {
-                int match = entry.nearest(trace.frames[index].position);
-                dismiss();
-                actions.compare(entry.style, match);
-            });
-            target.setSelected(current);
-            target.setEnabled(!current);
-            target.setContentDescription(text + "，P95 " + milliseconds(entry.p95) + (current ? "，当前样式" : "，打开帧报告"));
-            body.addView(target,ui.full(6));
-        }
+    private void addOrigin(LinearLayout body, Actions actions) {
+        origin = ui.row(compact);
+        origin.setTag("reference");
+        origin.setMinimumHeight(ui.dp(48));
+        origin.setBackground(ui.ripple(ui.shape(PANEL, 12, 0)));
+        origin.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6));
+        alignment = ui.text("", 13, MUTED, false);
+        alignment.setFontFeatureSettings("tnum");
+        back = ui.text("回到基准", 14, BLUE, true);
+        origin.addView(alignment, compact ? ui.full(0) : ui.cell(0));
+        origin.addView(back);
+        origin.setOnClickListener(v -> {
+            dismiss();
+            actions.compare(point.source.style, point);
+        });
+        ui.actionRow(origin);
+        body.addView(origin, ui.full(12));
+    }
+
+    boolean comparing() { return compareTab.isSelected(); }
+
+    private void page(boolean group) {
+        if (group) comparison.show(point);
+        comparison.body.setVisibility(group ? View.VISIBLE : View.GONE);
+        frames.setVisibility(group ? View.GONE : View.VISIBLE);
+        mark(framesTab, !group);
+        mark(compareTab, group);
+        scroll.scrollTo(0, 0);
+    }
+
+    private void mark(Button button, boolean active) {
+        button.setSelected(active);
+        button.setTextColor(active ? PAPER : MUTED);
+        button.setBackground(ui.ripple(ui.shape(active ? 0xff2b3b51 : PANEL, 12, active ? BLUE : 0)));
     }
 
     private View rowButton(String left, long p95, int color, String tag, Runnable operation) {
@@ -235,9 +277,17 @@ final class FrameReport extends Dialog {
 
     int index() { return index; }
 
+    FramePoint reference() { return point; }
+
     private void select(int next) {
-        index = Math.max(0, Math.min(next, trace.frames.length-1));
+        display(new FramePoint(trace, Math.max(0, Math.min(next, trace.frames.length-1))));
+    }
+
+    private void display(FramePoint reference) {
+        point = reference;
+        index = point.match(trace);
         FrameTrace.Frame frame = trace.frames[index];
+        if (origin != null) showOrigin(frame.position - point.time);
         number.setText(getContext().getString(R.string.frame_count, index+1, trace.frames.length));
         String pattern = compact ? "%.3f s　%s\n%s" : "%.3f s　%s　%s";
         String label = String.format(Locale.ROOT, pattern, frame.position/1000.0,
@@ -250,6 +300,17 @@ final class FrameReport extends Dialog {
         enable(after,index+1<trace.frames.length);
         enable(slowest,index!=trace.slowest);
         if (overdue != null) enable(overdue,trace.overBudget > 1 || !frame.late());
+    }
+
+    private void showOrigin(int delta) {
+        boolean here = point.source == trace;
+        String caption = String.format(Locale.ROOT, "基准　%s第 %d 帧　%.3f s",
+                AnimationStyle.name(point.source.style), point.index + 1, point.time / 1000.0);
+        if (!here) caption += delta == 0 ? "\n时间一致" : "\n当前" + (delta > 0 ? "晚 " : "早 ") + Math.abs(delta) + " ms";
+        alignment.setText(caption);
+        back.setVisibility(here ? View.GONE : View.VISIBLE);
+        origin.setEnabled(!here);
+        origin.setContentDescription(here ? caption : caption + "，回到基准");
     }
 
     private static void enable(View view, boolean enabled) {

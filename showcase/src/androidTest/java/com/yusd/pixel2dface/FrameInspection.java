@@ -1,30 +1,17 @@
 package com.yusd.pixel2dface;
 
 import android.animation.ValueAnimator;
-import android.app.Activity;
 import android.app.Instrumentation;
-import android.content.ContentResolver;
-import android.content.ContentValues;
-import android.content.Intent;
-import android.content.IntentFilter;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
-import android.provider.MediaStore;
 import android.view.KeyEvent;
-import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.TextView;
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Runs real Window frame sampling and intercepts only this app's document chooser. */
-final class FrameInspection extends MotionDriver {
+final class FrameInspection extends ReportDriver {
     FrameInspection(Instrumentation test, ShowcaseActivity activity) { super(test, activity); }
 
     String run(MotionClip clip, boolean samples) throws Exception {
@@ -49,6 +36,7 @@ final class FrameInspection extends MotionDriver {
             capture("report-" + i);
             ShowcaseInspection.checkLabels(activity.activeReport().getWindow().getDecorView());
             check(onUi(() -> find("style-comparison") != null) == (i > 0), "same scene only");
+            check(onUi(() -> find("compare-tab") != null) == (i > 0), "comparison export availability");
             int peak = onUi(() -> activity.activeReport().index());
             onUi(() -> {
                 Bundle data = new Bundle();
@@ -80,7 +68,7 @@ final class FrameInspection extends MotionDriver {
             if (peak != 0) tap("slowest-frame");
             check(onUi(() -> activity.activeReport().index()) == peak, "peak sample");
 
-            JSONObject json = save(i);
+            JSONObject json = save("save-recording", "trace-" + i);
             JSONArray frames = json.getJSONArray("frames");
             captures[i] = frames;
             check(frames.length() > 5 && frames.length() <= json.getInt("drawings"), "frame count");
@@ -109,6 +97,10 @@ final class FrameInspection extends MotionDriver {
             metric(1, totals[(int)Math.ceil(.95 * totals.length) - 1]);
             metric(2, totals[totals.length - 1]);
             checkTargets(clip,captures,i,peak);
+            if (i == AnimationStyle.COUNT - 1) {
+                checkComparison(captures, peak);
+                log.append("PASS: stable frame reference, recreation and comparison file.\n");
+            }
             log.append("PASS: phase targets, style alignment, late frames and breakdown for style ").append(i).append(".\n");
             log.append("PASS: median, P95 and max from ").append(frames.length()).append(" exported rows match report.\n");
             tap("inspect-frame");
@@ -139,37 +131,6 @@ final class FrameInspection extends MotionDriver {
             log.append("PASS: rendered ").append(count).append(" Android reference samples.\n");
         }
         return log.toString();
-    }
-
-    // On software rendering a continuous animation can keep the looper busy until the final draw.
-    // Observe the lock before yielding the UI thread, without waiting for an idle animation.
-    private void begin(String tag) throws Exception {
-        onUi(() -> {
-            check(find(tag).performClick(), "start " + tag);
-            check(!activity.getWindow().getDecorView().findViewWithTag("time").isEnabled(), "recording locks seek");
-            check(!activity.getWindow().getDecorView().findViewWithTag("choose-clip").isEnabled(), "recording locks scene");
-            return null;
-        });
-    }
-
-    private enum Playback { MEASURING, COMPLETE, STOPPED }
-
-    private void waitForReport() throws Exception {
-        long deadline = SystemClock.elapsedRealtime() + 100_000;
-        while (true) {
-            Playback state = onUi(() -> {
-                FrameReport report = activity.activeReport();
-                if (report != null && report.isShowing()) return Playback.COMPLETE;
-                View seek = activity.getWindow().getDecorView().findViewWithTag("time");
-                return seek.isEnabled() ? Playback.STOPPED : Playback.MEASURING;
-            });
-            if (state == Playback.COMPLETE) return;
-            if (state == Playback.STOPPED || SystemClock.elapsedRealtime() > deadline) {
-                capture("report-error");
-                throw new AssertionError("Missing frame report at " + time() + " (" + state + ")");
-            }
-            SystemClock.sleep(160);
-        }
     }
 
     private static String millis(long nanos) {
@@ -240,20 +201,64 @@ final class FrameInspection extends MotionDriver {
             key(KeyEvent.KEYCODE_MOVE_HOME);
             if (peak != 0) tap("slowest-frame");
             int other = nearest(captures[0],frames.getJSONArray(peak).getInt(0));
-            tap("result-" + AnimationStyle.at(0));
+            switchTo(AnimationStyle.at(0));
             int selected = onUi(() -> activity.activeReport().index());
             int aligned = captures[0].getJSONArray(selected).getInt(0);
             check(aligned == captures[0].getJSONArray(other).getInt(0), "matched style position");
             current(captures[0],selected);
-            tap("result-" + AnimationStyle.at(style));
-            int back = onUi(() -> activity.activeReport().index());
-            check(frames.getJSONArray(back).getInt(0) == frames.getJSONArray(nearest(frames,aligned)).getInt(0),
-                    "matched return position");
-            current(frames,back);
+            switchTo(AnimationStyle.at(style));
+            current(frames,peak);
         }
         key(KeyEvent.KEYCODE_MOVE_HOME);
         if (peak != 0) tap("slowest-frame");
         current(frames,peak);
+    }
+
+    private void checkComparison(JSONArray[] captures, int peak) throws Exception {
+        // Start on the last style and visit every other style before returning.
+        int source = captures.length - 1;
+        int time = captures[source].getJSONArray(peak).getInt(0);
+        for (int style = 0; style < source; style++) {
+            switchTo(AnimationStyle.at(style));
+            int selected = onUi(() -> activity.activeReport().index());
+            int shown = captures[style].getJSONArray(selected).getInt(0);
+            int closest = captures[style].getJSONArray(nearest(captures[style], time)).getInt(0);
+            check(shown == closest, "matched original time across styles");
+            if (style == 1) recreate();
+            current(captures[style], selected);
+            int skew = shown - time;
+            String label = skew == 0 ? "时间一致" : (skew > 0 ? "晚 " : "早 ") + Math.abs(skew) + " ms";
+            String anchor = onUi(() -> find("reference").getContentDescription().toString());
+            check(anchor.contains(label) && anchor.contains("第 " + (peak + 1) + " 帧"), "alignment " + anchor);
+            ShowcaseInspection.checkLabels(activity.activeReport().getWindow().getDecorView());
+        }
+        openGroup();
+        JSONObject group = save("save-comparison", "comparison");
+        tap("frames-tab");
+        check(group.getString("format").equals("motion-comparison") && group.getInt("version") == 1, "comparison format");
+        check(group.getInt("referenceRecord") == source + 1 && group.getInt("referenceFrame") == peak + 1,
+                "one-based reference ordinals");
+        check(group.getInt("selectedRecord") == source, "selected record");
+        JSONArray records = group.getJSONArray("records");
+        check(records.length() == captures.length, "one record per style");
+        for (int i = 0; i < captures.length; i++) {
+            JSONObject item = records.getJSONObject(i);
+            check(item.getInt("style") == AnimationStyle.at(i), "style order");
+            check(item.getJSONArray("frames").toString().equals(captures[i].toString()), "original rows");
+        }
+        tap("reference");
+        current(captures[source], peak);
+        check(onUi(() -> !find("reference").isEnabled()), "back at reference");
+        switchTo(AnimationStyle.at(0));
+        key(KeyEvent.KEYCODE_MOVE_END);
+        check(onUi(() -> !find("reference").isEnabled()), "explicit seek sets new reference");
+        switchTo(AnimationStyle.at(source));
+        tap("reference");
+        current(captures[0], captures[0].length() - 1);
+        switchTo(AnimationStyle.at(source));
+        key(KeyEvent.KEYCODE_MOVE_HOME);
+        if (peak != 0) tap("slowest-frame");
+        current(captures[source], peak);
     }
 
     private void metric(int slot, long nanos) throws Exception {
@@ -265,42 +270,5 @@ final class FrameInspection extends MotionDriver {
     private void key(int code) throws Exception {
         check(onUi(() -> find("frame-plot").dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code))),
                 "chart key " + code);
-    }
-
-    private JSONObject save(int index) throws Exception {
-        ContentResolver resolver = activity.getContentResolver();
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.Downloads.DISPLAY_NAME, "motion-inspection-" + System.nanoTime() + ".json");
-        values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
-        Uri dest = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-        IntentFilter filter = new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
-        filter.addCategory(Intent.CATEGORY_OPENABLE);
-        filter.addDataType("application/json");
-        Instrumentation.ActivityMonitor monitor = test.addMonitor(filter,
-                new Instrumentation.ActivityResult(Activity.RESULT_OK, new Intent().setData(dest)),true);
-        try {
-            tap("save-recording");
-            check(monitor.getHits() == 1, "one document export");
-            long end = SystemClock.elapsedRealtime() + 5000;
-            do {
-                SystemClock.sleep(120);
-                try (InputStream input = resolver.openInputStream(dest)) {
-                    byte[] block = new byte[8192];
-                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                    int n;
-                    while ((n = input.read(block)) > 0) bytes.write(block,0,n);
-                    String text = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
-                    if (!text.endsWith("]}")) continue;
-                    try (FileOutputStream file = new FileOutputStream(new File(folder, "trace-" + index + ".json"))) {
-                        bytes.writeTo(file);
-                    }
-                    return new JSONObject(text);
-                }
-            } while (SystemClock.elapsedRealtime()<end);
-            throw new AssertionError("Timed out waiting for saved report");
-        } finally {
-            test.removeMonitor(monitor);
-            resolver.delete(dest,null,null);
-        }
     }
 }

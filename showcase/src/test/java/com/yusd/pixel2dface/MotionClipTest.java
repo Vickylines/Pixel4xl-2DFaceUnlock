@@ -4,6 +4,18 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class MotionClipTest {
+    @Test public void retryGestureOpensWithTheCaptionAndEndsAtTheRecordedSwipe() {
+        MotionClip clip = new MotionClip(1150, 1920, 3100, 4500);
+        assertFalse(clip.canRetry(1799));
+        assertEquals("识别失败",clip.caption(1799));
+        assertTrue(clip.canRetry(1800));
+        assertEquals("上滑重试",clip.caption(1800));
+        assertTrue(clip.canRetry(1919));
+        assertFalse(clip.canRetry(1920));
+        assertFalse(MotionClip.DIRECT.canRetry(650));
+        assertFalse(new MotionClip(0, 650, 650, 3000).canRetry(650));
+    }
+
     private static void compare(MotionClip clip) {
         DemoTimeline expected = new DemoTimeline(), actual = new DemoTimeline();
         for (int i = 0; i < AnimationStyle.COUNT; i++) {

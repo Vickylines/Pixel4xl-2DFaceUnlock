@@ -22,7 +22,7 @@ final class MotionStage extends View {
     private LockscreenStyleRenderer renderer;
     private int style = -1, time;
     private float startX, startY;
-    private boolean motion;
+    private boolean motion, retryReady, swipeStarted;
     private FrameTrace.Collector capture;
 
     MotionStage(Context context) {
@@ -42,6 +42,7 @@ final class MotionStage extends View {
         }
         time = position;
         motion = animate;
+        retryReady = clip.canRetry(position);
         clip.sample(frame, style, time, motion);
         invalidate();
     }
@@ -85,13 +86,16 @@ final class MotionStage extends View {
             case MotionEvent.ACTION_DOWN -> {
                 startX = event.getX();
                 startY = event.getY();
+                swipeStarted = retryReady;
+                // Own the whole failure gesture. An early swipe should neither
+                // skip the hint nor leave the enclosing ScrollView flinging.
                 if (frame.state == DemoTimeline.REJECT) getParent().requestDisallowInterceptTouchEvent(true);
             }
             case MotionEvent.ACTION_UP -> {
                 getParent().requestDisallowInterceptTouchEvent(false);
                 float dy = startY - event.getY();
                 float dx = Math.abs(event.getX() - startX);
-                if (frame.state == DemoTimeline.REJECT && dy > 24 * density && dy > dx) return performClick();
+                if (swipeStarted && retryReady && dy > 24 * density && dy > dx) return performClick();
                 if (dx < 10 * density && Math.abs(dy) < 10 * density) return performClick();
             }
             case MotionEvent.ACTION_CANCEL -> getParent().requestDisallowInterceptTouchEvent(false);
