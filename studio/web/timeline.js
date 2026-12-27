@@ -4,7 +4,6 @@ class Timeline {
     this.seek=root.querySelector('#seek');
     this.ready=ready;
     this.nodes={};
-    this.palette={scan:'#96b7eb',failure:'#ffa79e',retry:'#b9b4ff',success:'#86e5c6'};
     this.strip=root.querySelector('#strip');
     this.cues=root.querySelector('#cues');
     for(const key of MotionStory.keys) this.add(key,edit);
@@ -14,7 +13,7 @@ class Timeline {
     const line=document.createElement('div');
     const name=MotionStory.names[key];
     line.className='cue';
-    line.style.setProperty('--tint',this.palette[key]);
+    line.style.setProperty('--tint',MotionStory.colors[key]);
     line.innerHTML='<button role="slider" aria-label="'+name+'时刻">'+name+'<span></span></button>';
     const button=line.querySelector('button');
     let grip;
@@ -71,14 +70,12 @@ class Timeline {
     this.cues.hidden=this.seek.disabled;
     const active=keys.filter(k=>scene[k]>=0);
     this.strip.replaceChildren();
-    const sections=['scan',...active];
-    sections.forEach((key,i)=>{
-      const start=i?scene[key]:0, stop=i===active.length?scene.end:scene[active[i]];
+    for(const {start,end,color} of MotionStory.phases(scene)) {
       const bar=document.createElement('i');
-      bar.style.background=this.palette[key];
-      bar.style.width=(stop-start)*100/scene.end+'%';
+      bar.style.background=color;
+      bar.style.width=(end-start)*100/scene.end+'%';
       this.strip.append(bar);
-    });
+    }
     if(this.cues.hidden) return;
 
     for (const key of keys) {

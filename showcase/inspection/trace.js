@@ -1,5 +1,5 @@
 // These are the style IDs encoded by AnimationStyle, in the same order as the four panels.
-const MotionTrace = (() => {
+globalThis.MotionTrace = (() => {
   const ids = [0, 1, 5, 6];
   const columns = ['positionMs', 'offsetNs', 'totalNs', 'deadlineNs', 'drawNs', 'gpuNs'];
   const times = Array.from({length:213}, (_, i) => Math.round(i * 1000 / 30));
@@ -17,13 +17,18 @@ const MotionTrace = (() => {
     return lo && ms - sequence[lo - 1] <= sequence[lo] - ms ? lo - 1 : lo;
   }
 
-  function read(value, name) {
-    if (value?.format !== 'motion-frames' || value.version !== 1 || value.durationMs !== 7100 ||
+  // The fixed 213-picture viewer can only display its original retry sequence.
+  // Studio supplies a decoder for other timings and renders them at the sampled ms.
+  function read(value, name, decodeScene) {
+    if (value?.format !== 'motion-frames' || ![1, 2].includes(value.version) ||
+        (value.version === 1 && value.durationMs !== 7100) ||
         !ids.includes(value.style) || !Number.isSafeInteger(value.api) || value.api < 29 ||
         !Array.isArray(value.columns) || value.columns.length !== columns.length ||
         value.columns.some((v,i) => v !== columns[i])) {
-      throw Error('请选择锁屏动画 1.1 导出的帧记录');
+      throw Error('请选择锁屏动画导出的帧记录 JSON');
     }
+    if (!decodeScene && value.version === 2) throw Error('请在锁屏动画实验室中打开自定义时序的帧记录');
+    const scene = decodeScene?.(value);
     const {frames, drawings, api, droppedReports} = value;
     if (!Array.isArray(frames) || frames.length === 0 || !Number.isSafeInteger(drawings) ||
         drawings < frames.length || !Number.isSafeInteger(droppedReports) || droppedReports < 0) {
@@ -50,7 +55,7 @@ const MotionTrace = (() => {
     }
     totals.sort((a,b) => a - b);
     const percentile = p => totals[Math.ceil(p * totals.length / 100) - 1];
-    return {name, api, style:ids.indexOf(value.style), frames, positions, drawings, droppedReports,
+    return {name, scene, api, style:ids.indexOf(value.style), frames, positions, drawings, droppedReports,
             peak, late, compared, median:percentile(50), p95:percentile(95)};
   }
 
@@ -76,5 +81,5 @@ const MotionTrace = (() => {
       })].join('\r\n') + '\r\n';
   }
 
-  return {read, files, times, nearest, csv, maxFiles};
+  return {read, files, times, nearest, csv, maxFiles, maxFileBytes, columns, ids};
 })();

@@ -102,7 +102,9 @@ globalThis.MotionPng=(()=>{
     for(let n=0;n<count;n++) {
       signal.throwIfAborted();
       const ms=Math.round(n*1000/fps);
-      const next=Math.min(end,Math.round((n+1)*1000/fps));
+      // Frame count is rounded to the nearest sample. When it rounds down,
+      // the final frame also holds through the fractional tail of the clip.
+      const next=n+1===count?end:Math.round((n+1)*1000/fps);
       const pixels=frame(ms);
       const box=changes(pixels,before,width,height);
       chunks.push(control(sequence++,box,next-ms,rate));

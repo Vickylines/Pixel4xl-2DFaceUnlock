@@ -57,5 +57,14 @@ globalThis.MotionStory=(()=>{
     if (key==='success') return scene(s.failure,s.retry,t,Math.max(3000,t+postroll));
     return {...s,[key]:t,end:t+segment};
   }
-  return {keys,names,clamp,first,repeat,origin,elapsed,bounds,move,dragAt,step,caption,record,actions,capture};
+  const colors={scan:'#96b7eb',failure:'#ffa79e',retry:'#b9b4ff',success:'#86e5c6'};
+  function phases(s) {
+    const active=['scan',...keys.filter(k=>s[k]>=0)];
+    return active.map((key,i)=>({
+      key,title:key==='scan'?'扫描':names[key],color:colors[key],
+      start:i===0?0:s[key],end:i+1===active.length?s.end:s[active[i+1]]
+    })).filter(phase=>phase.end>phase.start);
+  }
+  return {keys,names,clamp,first,repeat,origin,elapsed,bounds,move,dragAt,step,caption,record,actions,capture,
+    phases,colors,postroll,maxHorizon:3*segment+postroll};
 })();

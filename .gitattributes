@@ -13,6 +13,16 @@ showcase/renderer.list text eol=lf
 studio/*.mjs text eol=lf
 studio/*.py text eol=lf
 studio/tests/*.mjs text eol=lf
+studio/tests/*.json text eol=lf
+studio/tests/padlock/**/*.json text eol=lf
+studio/tests/padlock/*.json text eol=lf
+studio/tests/*.js text eol=lf
+studio/inspection/*.mjs text eol=lf
+studio/inspection/*.js text eol=lf
+studio/inspection/*.css text eol=lf
+studio/inspection/*.html text eol=lf
+studio/samples/*.json text eol=lf
+studio/docs/*.json text eol=lf
 studio/web/* text eol=lf
 studio/type/*.txt text eol=lf
 *.woff2 binary

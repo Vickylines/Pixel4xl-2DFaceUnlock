@@ -20,14 +20,15 @@ async function blocks(settings) {
 }
 
 test('non-integral frame counts keep exact playback time without a zero-delay tail',async()=>{
-  for(const [fps,rate] of [[15,.25],[30,.5],[30,1],[15,2]]) {
-    const settings={...options(),fps,rate};
+  for(const fps of [15,30]) for(const rate of [.25,.5,1,2]) for(const end of [3067,4880,4899,4900]) {
+    const settings={...options(),fps,rate,end};
     const parts=await blocks(settings);
     const frames=parts.filter(p=>p.name==='fcTL');
     const expected=Math.round(settings.end*fps/1000);
     assert.equal(frames.length,expected);
     let ms=0;
-    for(const {data} of frames) {
+    for(const [index,{data}] of frames.entries()) {
+      assert.equal(ms,Math.round(index*1000/fps));
       assert.equal(data.readUInt16BE(22),rate*1000);
       assert.ok(data.readUInt16BE(20)>0);
       ms+=data.readUInt16BE(20);

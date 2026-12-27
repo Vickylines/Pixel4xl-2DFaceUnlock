@@ -65,6 +65,20 @@ try {
   assert.equal(await position(),1100);
   checked('reduced motion, four views and frame stepping');
 
+  await p.evaluate(()=>{
+    const button=document.querySelector('#play');
+    const schedule=window.requestAnimationFrame,prior=performance.now()-16;
+    let tick;
+    window.requestAnimationFrame=callback=>{tick=callback;return 0;};
+    try {
+      button.click();
+      tick(prior);
+      button.click();
+    } finally { window.requestAnimationFrame=schedule; }
+  });
+  assert.equal(await position(),1100);
+  checked('resume after a refresh timestamp that predates the click');
+
   const success=p.getByRole('slider',{name:'成功时刻'});
   const box=await success.boundingBox(),center=box.x+box.width/2;
   await p.mouse.move(center,box.y+10);

@@ -5,8 +5,8 @@
     return surface;
   }
 
-  function color(n) {
-    return 'rgba('+(n>>>16&255)+','+(n>>>8&255)+','+(n&255)+','+(n>>>24)/255+')';
+  function color(n,alpha=(n>>>24)/255) {
+    return 'rgba('+(n>>>16&255)+','+(n>>>8&255)+','+(n&255)+','+alpha+')';
   }
 
   class StudioMatrix {
@@ -23,7 +23,7 @@
         this.colors=[color(colors),color(stops)];
         this.stops=[0,1];
       } else {
-        this.colors=Array.from(colors,color);
+        this.colors=Array.from(colors,n=>color(n));
         this.stops=stops || Array.from(colors,(_,i)=>i/(colors.length-1));
       }
       this.matrix=new StudioMatrix();
@@ -127,7 +127,9 @@
       // Use the line metrics of the reference stage, not the ink rectangle.
       return {ascent:-.928*this.size,descent:.244*this.size};
     }
-    setShadowLayer(r,x,y,value) { this.shadow={r,x,y,color:color(value)}; }
+    setShadowLayer(r,x,y,value) {
+      this.shadow={r,x,y,value,alpha:(value>>>24)/255,color:color(value)};
+    }
     begin(ctx) {
       StudioMesh.flush();
       ctx.save();
@@ -143,14 +145,34 @@
         ctx.shadowBlur=scale*(this.shadow.r*1.155+1);
         ctx.shadowOffsetX=scale*this.shadow.x;
         ctx.shadowOffsetY=scale*this.shadow.y;
-        ctx.shadowColor=this.shadow.color;
+        // Android takes a translucent shadow's alpha from the shadow color.
+        // Canvas multiplies it by the paint alpha, so cancel that factor.
+        const {value,alpha}=this.shadow;
+        ctx.shadowColor=alpha===1 || this.opacity===1 || alpha>this.opacity
+          ? this.shadow.color : color(value,alpha/this.opacity);
       }
     }
-    draw(ctx,shape,rule='nonzero') {
-      if (this.opacity<=0) return;
-      this.begin(ctx);
+    mark(ctx,shape,rule) {
       if (this.style!=='stroke') ctx.fill(shape,rule);
       if (this.style!=='fill') ctx.stroke(shape);
+    }
+    draw(ctx,shape,rule='nonzero') {
+      const separate=this.shadow && this.shadow.alpha<1 && this.shadow.alpha>this.opacity;
+      if (this.opacity<=0 && !separate) return;
+      this.begin(ctx);
+      if (separate) {
+        // A shadow darker than the paint needs its own pass. Move the solid
+        // source outside the canvas and offset only the shadow back into view.
+        ctx.save();
+        const m=ctx.getTransform(),shift=ctx.canvas.width;
+        ctx.setTransform(m.a,m.b,m.c,m.d,m.e-shift,m.f);
+        ctx.globalAlpha=1;
+        ctx.shadowOffsetX+=shift;
+        this.mark(ctx,shape,rule);
+        ctx.restore();
+        ctx.shadowColor='transparent';
+      }
+      this.mark(ctx,shape,rule);
       ctx.restore();
     }
   }

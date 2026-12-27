@@ -1,0 +1,97 @@
+    <div id="device-panel" hidden>
+      <section id="handoff" aria-labelledby="handoff-title">
+        <h2 id="handoff-title">在手机上测这一段</h2>
+        <div class="transfer-row">
+          <select id="send-style" aria-label="导出的动画样式"></select>
+          <b id="send-duration"></b>
+          <button id="send-scene" class="outline"><svg><use href="#download"/></svg>导出时序</button>
+        </div>
+        <p>用 Android 演示打开「切换时序」，导入时序文件。点「测量帧耗时」，播放结束后导出记录。</p>
+        <div class="load-zone">
+          <svg aria-hidden="true"><use href="#folder"/></svg>
+          <strong>把帧记录拖到这里</strong>
+          <p>一次最多比较八份记录，也可以单独打开一份时序。文件留在本机。</p>
+          <div class="pick-row">
+            <button id="read-files" class="primary">选择 JSON</button>
+            <button id="read-examples">体验模拟器样本</button>
+          </div>
+        </div>
+        <button id="back-to-results" hidden>返回已打开的报告</button>
+      </section>
+      <section id="profile" aria-label="逐帧测量" hidden>
+        <div class="profile-head">
+          <select id="pick-trace" aria-label="选择帧记录"></select>
+          <select id="pick-budget" aria-label="帧耗时对比基准">
+            <option value="0">系统预算</option>
+            <option value="60">模拟 60 Hz</option>
+            <option value="90">模拟 90 Hz</option>
+            <option value="120">模拟 120 Hz</option>
+          </select>
+          <button id="download-csv" title="保存当前帧记录为 CSV"><svg><use href="#download"/></svg>CSV</button>
+        </div>
+        <dl id="overview">
+          <div><dt>匹配帧</dt><dd id="matched"></dd></div>
+          <div><dt>中位数</dt><dd id="median"></dd></div>
+          <div><dt>P95</dt><dd id="percentile"></dd></div>
+          <div><dt id="limit-name">达到或超出预算</dt><dd id="count-late"></dd></div>
+        </dl>
+        <div id="frame-chart" role="slider" aria-label="逐帧查看" aria-orientation="horizontal"
+             aria-valuemin="1" tabindex="0" aria-describedby="chart-key">
+          <canvas aria-hidden="true"></canvas><i aria-hidden="true"></i>
+        </div>
+        <div class="chart-foot">
+          <div id="chart-key"><span>窗口耗时</span><span>系统预算</span><span>达到或超出</span></div>
+          <button id="zoom-axis" aria-pressed="false">放大到 1 秒</button>
+        </div>
+        <div class="frame-options">
+          <div class="buttons">
+            <button id="older" title="上一实测帧" aria-label="上一实测帧"><svg><use href="#prev"/></svg></button>
+            <button id="run-trace" class="primary" aria-label="播放记录"><svg><use href="#start"/></svg></button>
+            <button id="newer" title="下一实测帧" aria-label="下一实测帧"><svg><use href="#next"/></svg></button>
+          </div>
+          <output id="frame-count" aria-live="off"></output>
+          <button class="outline" id="jump-peak">最慢帧</button>
+          <button class="outline" id="jump-late">下一处超时</button>
+        </div>
+      </section>
+      <input type="file" hidden id="trace-files" accept=".json,application/json" multiple>
+    </div>
+<!-- lower -->
+  <section id="frame-details" aria-label="当前帧与分段统计" hidden>
+    <dl id="frame-values">
+      <div><dt>窗口总耗时</dt><dd id="total-ms"></dd></div>
+      <div><dt>绘制</dt><dd id="draw-ms"></dd></div>
+      <div><dt>GPU</dt><dd id="gpu-ms"></dd></div>
+      <div><dt>系统预算</dt><dd id="deadline-ms"></dd></div>
+      <div><dt>采样偏移</dt><dd id="offset-ms"></dd></div>
+    </dl>
+    <div id="pair-info" hidden>
+      <p>按相邻采样时刻重绘 372 × 258 像素的动画。预乘透明度后，任一颜色通道或透明度相差至少 12 级的像素以橙色标出。</p>
+      <button id="pair-png" class="outline"><svg><use href="#download"/></svg>保存对照图</button>
+    </div>
+    <div class="comparison">
+      <section aria-labelledby="phase-head">
+        <div class="comparison-title"><h2 id="phase-head">分段耗时</h2><span>点选阶段，定位最慢帧</span></div>
+        <table id="phases">
+          <thead><tr><th>阶段</th><th>起点</th><th>帧数</th><th>P95 ms</th><th>超时</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+      <section aria-labelledby="trace-head">
+        <div class="comparison-title"><h2 id="trace-head">相同时序</h2><span id="group-meta"></span></div>
+        <table id="traces">
+          <thead><tr><th>记录</th><th>系统</th><th>帧数</th><th>P95 ms</th><th>超时</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+    </div>
+    <div class="trace-actions">
+      <button id="edit-clip" class="accent">编辑这段时序</button>
+      <button id="save-clip" class="outline">导出时序</button>
+      <button id="attach" class="outline"><svg><use href="#folder"/></svg>添加记录</button>
+      <button id="remove-trace">移除当前记录</button>
+      <button id="clear-traces">清空列表</button>
+    </div>
+    <p id="measurement-note"></p>
+  </section>
+  <div id="drop-notice" hidden>松开打开时序或帧记录</div>

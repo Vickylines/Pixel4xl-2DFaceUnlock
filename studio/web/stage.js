@@ -41,16 +41,6 @@ function landscape(ctx,w,h) {
   ctx.restore();
 }
 
-function sampleFrame(canvas,i,s,t,pull) {
-  const {width:w,height:h}=canvas.surface;
-  const scale=Math.min(w/181,h/124);
-  canvas.clear();
-  canvas.translate(w*.5,h*.5);
-  canvas.scale(scale,scale);
-  art.sample(i,t,s.failure,s.retry,s.success,true);
-  art.draw(canvas,i,true,pull);
-}
-
 function transitions(s) {
   return Array.from({length:4},(_,i)=>{
     art.sample(i,s.success,s.failure,s.retry,s.success,true);
@@ -62,6 +52,10 @@ class Gallery {
   constructor(root,background) {
     this.root=root;
     this.background=background;
+    background.addEventListener('contextrestored',()=>{
+      this.hasBackground=false;
+      this.resize();
+    });
     this.styles=Array.from({length:4},(_,i)=>{
       const button=document.createElement('button');
       const label=art.label(i);
@@ -70,7 +64,9 @@ class Gallery {
       button.querySelector('strong').textContent=label;
       root.append(button);
       const canvas=new StudioCanvas(button.querySelector('canvas'));
-      return {label,button,canvas,info:button.querySelector('small')};
+      const item={label,button,canvas,info:button.querySelector('small'),last:{}};
+      canvas.surface.addEventListener('contextrestored',()=>{ item.last={}; });
+      return item;
     });
   }
   setView(index) {
@@ -90,16 +86,25 @@ class Gallery {
     const w=bg.clientWidth,h=bg.clientHeight;
     this.visible=w>0 && h>0;
     if (!this.visible) return;
-    bg.width=Math.ceil(w*dpr);
-    bg.height=Math.ceil(h*dpr);
-    landscape(bg.getContext('2d'),bg.width,bg.height);
-    for (const {button,canvas} of this.styles) {
+    const width=Math.ceil(w*dpr),height=Math.ceil(h*dpr);
+    if(bg.width!==width || bg.height!==height || !this.hasBackground) {
+      bg.width=width;
+      bg.height=height;
+      landscape(bg.getContext('2d'),width,height);
+      this.hasBackground=true;
+    }
+    for (const item of this.styles) {
+      const {button,canvas}=item;
       if (button.hidden) continue;
       const el=canvas.surface;
       // Cap the mesh resolution on very wide displays. PNG export renders afresh.
       const scale=Math.min(2.5,Math.max(1.5,devicePixelRatio),900/el.clientWidth);
-      el.width=Math.round(el.clientWidth*scale);
-      el.height=Math.round(el.clientHeight*scale);
+      const x=Math.round(el.clientWidth*scale),y=Math.round(el.clientHeight*scale);
+      if(el.width!==x || el.height!==y) {
+        el.width=x;
+        el.height=y;
+        item.last={};
+      }
     }
   }
   annotate(s) {
@@ -111,8 +116,8 @@ class Gallery {
   }
   draw(s,t,pull) {
     if (!this.visible) return;
-    for (const [i,{button,canvas}] of this.styles.entries()) {
-      if (!button.hidden) sampleFrame(canvas,i,s,t,pull);
+    for (const [i,{button,canvas,last}] of this.styles.entries()) {
+      if (!button.hidden) sampleFrame(canvas,i,s,t,pull,last);
     }
   }
   sheet(scene,scale=1) {
@@ -153,10 +158,13 @@ class FrameSheet {
       ctx.font='24px system-ui, sans-serif';
       ctx.fillText(info.textContent,x+cw/2,y+ch-42);
     }
-    const layer=document.createElement('canvas');
-    layer.width=Math.round(cw*scale);
-    layer.height=Math.round((ch-128)*scale);
-    this.drawing=new StudioCanvas(layer);
+    for(const item of this.items) {
+      const layer=document.createElement('canvas');
+      layer.width=Math.round(cw*scale);
+      layer.height=Math.round((ch-128)*scale);
+      item.drawing=new StudioCanvas(layer);
+      item.last={};
+    }
   }
 
   render=(t)=>{
@@ -171,10 +179,10 @@ class FrameSheet {
     const status=MotionStory.caption(scene,t,art.readyAfter());
     ctx.fillText(status+'   '+(t/1000).toFixed(3)+' s',this.w-68,69);
     ctx.restore();
-    for(const [j,{i}] of this.items.entries()) {
+    for(const [j,{i,drawing,last}] of this.items.entries()) {
       const x=40+j%cols*cw,y=120+Math.floor(j/cols)*ch;
-      sampleFrame(this.drawing,i,scene,t,0);
-      ctx.drawImage(this.drawing.surface,x*scale,y*scale);
+      sampleFrame(drawing,i,scene,t,0,last);
+      ctx.drawImage(drawing.surface,x*scale,y*scale);
     }
     return this.canvas;
   };

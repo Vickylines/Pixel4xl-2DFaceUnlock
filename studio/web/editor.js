@@ -34,17 +34,38 @@
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   }
 
+  const device=new DeviceLab({
+    ready,toast,save,pause,position,paint,
+    canOpen:()=>!draft && !$('#modal').open && !$('#output').open,
+    capture:()=>({scene,time,view:index,playing}),
+    show(value,ms,style) {
+      setView(style);
+      load(value,ms,false);
+    },
+    restore(previous) {
+      setView(previous.view);
+      load(previous.scene,previous.time,previous.playing && !reduced.matches);
+    }
+  });
+
   function setView(which) {
     index=which;
     gallery.setView(which);
+    for(const {button,label} of gallery.styles) {
+      button.disabled=device.active;
+      if(device.active) button.setAttribute('aria-label',label);
+    }
     $('#format').hidden=index>=0;
     $('#all').hidden=index<0;
     paint();
   }
   function position(ms) {
     time=clamp(Math.round(ms),0,scene.end);
-    digits.textContent=seconds(time);
-    timeline.playhead(time);
+    if(device.active) $('#device-stamp').textContent=seconds(time)+' s';
+    else {
+      digits.textContent=seconds(time);
+      timeline.playhead(time);
+    }
     const name=caption(scene,time,ready);
     if(status.textContent!==name) {
       status.textContent=name;
@@ -55,9 +76,11 @@
     paint();
   }
   function paint() {
-    gallery.draw(scene,time,pull);
+    if(!device.pair.mode) gallery.draw(scene,time,pull);
   }
   function layout() {
+    gallery.annotate(scene);
+    if(device.active) return;
     pressed(again,!draft && scene.failure>=0);
     pressed(direct,!draft && scene.failure<0);
     pressed(custom,!!draft);
@@ -66,10 +89,9 @@
     $('#take').hidden=!draft;
     $('#reset').hidden=!!draft;
     $('.instruction').hidden=!!draft;
-    for(const control of [$('#save'),$('#repeat'),$('#prevFrame'),$('#nextFrame'),direct,again,custom]) {
+    for(const control of [$('#save'),$('#device'),$('#recover-edit'),$('#repeat'),$('#prevFrame'),$('#nextFrame'),direct,again,custom]) {
       control.disabled=!!draft;
     }
-    gallery.annotate(scene);
     timeline.layout(scene);
     plot.update(scene,ready);
   }
@@ -77,7 +99,8 @@
   // Anchor the clock at each seek or speed change. Accumulating elapsed
   // floating-point time keeps 0.25× playback independent of display Hz.
   function tick(now) {
-    const elapsed=offset+(now-lastTime)*Number(speed.value);
+    // A click may arrive between the refresh timestamp and its callback.
+    const elapsed=offset+Math.max(0,now-lastTime)*Number(speed.value);
     if (elapsed>=scene.end) {
       if(draft || !loop) {
         position(scene.end);
@@ -86,8 +109,8 @@
       }
       offset=elapsed%scene.end;
       lastTime=now;
-    }
-    position(offset+(now-lastTime)*Number(speed.value));
+      position(offset);
+    } else position(elapsed);
     frame=requestAnimationFrame(tick);
   }
   function sync() {
@@ -211,23 +234,32 @@
   };
 
   $('#save').onclick=()=>{
+    const report=device.saved();
     const config={scene,time,view:index,loop,speed:Number(speed.value),playing};
-    const data=JSON.stringify(config);
+    if(report) config.report=report;
+    const data=JSON.stringify(config).replaceAll('<','\\u003c');
     const copy=template.replace(/(<script id="setting"[^>]*>)[^<]*/,(_,tag)=>tag+data);
-    save(new Blob([copy],{type:'text/html;charset=utf-8'}),'锁屏动画-'+scene.success+'ms.html');
-    toast('演示已生成，可以离线打开');
+    const name=report?'动画实测-'+art.label(index):'锁屏动画';
+    save(new Blob([copy],{type:'text/html;charset=utf-8'}),name+'-'+scene.success+'ms.html');
+    toast(report?'已保存可离线查看的帧报告':'演示已生成，可以离线打开');
   };
   const exportMedia=mediaExporter(gallery,save);
   $('#media').onclick=()=>{
-    const resume=playing;
+    const resume=playing,deviceResume=device.playing;
     pause();
-    exportMedia(scene,time,Number(speed.value),()=>{ if(resume) start(); });
+    device.pause();
+    exportMedia(scene,time,Number(speed.value),()=>{
+      if(resume) start();
+      if(deviceResume) device.toggle();
+    });
   };
   const modal=$('#modal');
-  let resume=false;
+  let resume=false,deviceResume=false;
   function openGuide(about) {
     resume=playing;
+    deviceResume=device.playing;
     pause();
+    device.pause();
     $('#instructions').hidden=about;
     $('#license').hidden=!about;
     $('#heading').textContent=about?'项目与许可':'操作说明';
@@ -237,10 +269,14 @@
   $('#guide').onclick=()=>openGuide(false);
   $('#about').onclick=()=>openGuide(true);
   $('#modal button').onclick=()=>modal.close();
-  modal.onclose=()=>{ if(resume) start(); };
+  modal.onclose=()=>{
+    if(resume) start();
+    if(deviceResume) device.toggle();
+  };
   document.addEventListener('keydown',e=>{
     if(modal.open || $('#output').open || e.altKey || e.metaKey || e.ctrlKey ||
       e.target.matches('input,select,[role="slider"]')) return;
+    if(device.active) return device.keydown(e);
     if(e.code==='Space' && !e.target.closest('button,summary')) {
       e.preventDefault();
       toggle();
@@ -258,18 +294,23 @@
       }
     }
   });
-  reduced.onchange=e=>{ if(e.matches) pause(); };
+  reduced.onchange=e=>{
+    if(e.matches) { pause(); device.pause(); }
+  };
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden && playing) pause();
+    if(document.hidden) { pause(); device.pause(); }
   });
   const observer=new ResizeObserver(()=>{
     gallery.resize();
     if(!gallery.visible) {
       if(playing) pause();
+      if(device.playing) device.pause();
       return;
     }
-    timeline.layout(scene);
-    plot.update(scene,ready);
+    if(!device.active) {
+      timeline.layout(scene);
+      plot.update(scene,ready);
+    }
     paint();
   });
   observer.observe($('.preview'));
@@ -277,6 +318,7 @@
   layout();
   setView(index);
   position(time);
-  if(!reduced.matches && (initial.playing??true)) start(); else pause();
+  if(initial.report) device.restore(initial.report);
+  else if(!reduced.matches && (initial.playing??true)) start(); else pause();
   document.documentElement.dataset.ready='true';
 })();

@@ -1,0 +1,5 @@
+#frame-chart{position:relative;height:clamp(135px,17.5vh,196px);padding-block:2px;touch-action:pan-y;cursor:crosshair;outline-offset:4px;user-select:none;-webkit-user-select:none}
+#frame-chart canvas{width:100%;height:100%;display:block}
+#frame-chart i{position:absolute;top:5px;bottom:26px;left:0;width:1px;background:white;pointer-events:none;box-shadow:0 0 3px #182536}
+#frame-chart i:before{content:"";position:absolute;left:-4px;top:-2px;border-radius:2px;width:9px;height:8px;background:currentColor;clip-path:polygon(0 0,100% 0,100% 60%,50% 100%,0 60%)}
+#frame-chart i:after{content:"";position:absolute;top:var(--dot);left:0;width:7px;height:7px;transform:translate(-50%,-50%);background:var(--tint);border-radius:100%;border:2px solid white;box-shadow:0 1px 3px #13192074}
