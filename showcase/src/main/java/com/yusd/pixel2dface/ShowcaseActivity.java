@@ -28,39 +28,56 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
     private final DemoUi ui = new DemoUi(this);
     private final Button[] styles = new Button[AnimationStyle.COUNT];
     private final Button[] stops = new Button[4];
-    private final ValueAnimator clock = ValueAnimator.ofInt(0, DemoTimeline.END);
+    private final ValueAnimator clock = ValueAnimator.ofInt(0, 1);
     private MotionStage stage;
     private SeekBar scrubber;
-    private TextView caption, elapsed;
-    private Button playback, measure;
-    private TextView guidance;
+    private TextView caption, elapsed, activeClip, guidance;
+    private Button playback, measure, choose;
+    private LinearLayout steps;
     private WindowSampler sampler;
-    private TraceFile reports;
+    private Session session;
     private FrameReport report;
+    private ClipPicker picker;
     private int previousTime, reopen = -1;
     private int style, position, lastStep = -1, lastStamp = Integer.MIN_VALUE, announcedStyle = -1;
-    private boolean animate, playing, foreground;
+    private boolean animate, playing, foreground, reopenPicker;
+
+    private static final class Session {
+        final ClipFile input = new ClipFile();
+        final TraceFile output = new TraceFile();
+        final ClipHistory history;
+
+        Session(Bundle state) {
+            history = ClipHistory.restore(state == null ? null : state.getIntArray("clips"));
+        }
+    }
+
+    private MotionClip clip() { return session.history.active(); }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         animate = ValueAnimator.areAnimatorsEnabled();
-        reports = (TraceFile)getLastNonConfigurationInstance();
-        if (reports == null) reports = new TraceFile();
-        if (state != null) reopen = state.getInt("report", -1);
+        session = (Session)getLastNonConfigurationInstance();
+        if (session == null) session = new Session(state);
+        if (state != null) {
+            reopen = state.getInt("report", -1);
+            reopenPicker = state.getBoolean("picker");
+        }
         style = state == null ? AnimationStyle.FACE : AnimationStyle.normalize(state.getInt("style"));
         position = state == null ? (animate ? 0 : DemoTimeline.SCAN_SAMPLE) : state.getInt("time");
         playing = animate && (state == null || state.getBoolean("play"));
         clock.setInterpolator(new LinearInterpolator());
         clock.addUpdateListener(value -> {
             render((int) value.getAnimatedValue());
-            if (position == DemoTimeline.END) {
+            if (position == clip().end) {
                 playing = false;
                 updatePlayback();
                 if (sampler != null) sampler.playbackFinished();
             }
         });
         setContentView(content());
+        buildSteps();
         selectStyle(style);
         updatePlayback();
     }
@@ -73,12 +90,16 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
         render(position);
         runClock();
         refreshMeasure();
-        if (reopen >= 0 && reports.current(style) != null) present(reopen);
+        if (reopen >= 0 && session.history.current(style) != null) present(reopen);
+        if (reopenPicker) showPicker();
         reopen = -1;
+        reopenPicker = false;
+        session.input.listen(this::imported);
     }
 
     @Override protected void onPause() {
         foreground = false;
+        session.input.listen(null);
         if (sampler != null) cancelMeasurement();
         clock.cancel();
         super.onPause();
@@ -87,22 +108,54 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("style", style);
         state.putInt("time", sampler == null ? position : previousTime);
+        state.putIntArray("clips", session.history.save());
+        state.putBoolean("picker", picker != null && picker.isShowing());
         state.putBoolean("play", playing && sampler == null);
         if (report != null && report.isShowing()) state.putInt("report",report.index());
         super.onSaveInstanceState(state);
     }
 
-    @Override public Object onRetainNonConfigurationInstance() { return reports; }
+    @Override public Object onRetainNonConfigurationInstance() { return session; }
 
     @Override protected void onDestroy() {
         if (report != null) report.dismiss();
+        if (picker != null) picker.dismiss();
         super.onDestroy();
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == TraceFile.SAVE)
-            reports.complete(this, resultCode == RESULT_OK && data != null ? data.getData() : null);
+            session.output.complete(this, resultCode == RESULT_OK && data != null ? data.getData() : null);
+        if (requestCode == ClipFile.OPEN && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            session.input.read(getApplicationContext(), data.getData());
+            refreshMeasure();
+        }
+    }
+
+    private void imported(ClipFile.Result result) {
+        if (result.clip == null) {
+            refreshMeasure();
+            guidance.setText(result.error);
+            return;
+        }
+        change(result.clip, result.style);
+    }
+
+    private void showPicker() {
+        seek(position, false);
+        picker = new ClipPicker(this, session.history, next -> change(next, style));
+        picker.setOnDismissListener(d -> { if (d == picker) picker = null; });
+        picker.show();
+    }
+
+    private void change(MotionClip next, int selected) {
+        session.history.select(next);
+        position = animate ? 0 : next.preview(next.phase(0));
+        playing = animate;
+        buildSteps();
+        selectStyle(selected);
+        runClock();
     }
 
     private View content() {
@@ -134,7 +187,7 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
         measure.setTextColor(BLUE);
         measure.setOnClickListener(v -> {
             if (sampler != null) cancelMeasurement();
-            else if (reports.current(style) != null) present(-1);
+            else if (session.history.current(style) != null) present(-1);
             else repeat();
         });
         if (large) header.addView(measure, ui.full(8));
@@ -142,7 +195,20 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
         root.addView(header, ui.full(0));
         guidance = ui.text("", 14, MUTED, false);
         guidance.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        guidance.setTag("guidance");
         root.addView(guidance, ui.full(6));
+
+        LinearLayout choices = ui.row(large);
+        activeClip = ui.text("", 15, PAPER, true);
+        activeClip.setTag("active-clip");
+        activeClip.setFontFeatureSettings("tnum");
+        choices.addView(activeClip, large ? ui.full(0) : ui.cell(0));
+        choose = ui.action("切换时序", false);
+        choose.setTag("choose-clip");
+        choose.setOnClickListener(v -> showPicker());
+        if (large) choices.addView(choose, ui.full(6));
+        else choices.addView(choose);
+        root.addView(choices, ui.full(10));
 
         FrameLayout window = new FrameLayout(this);
         window.setBackground(ui.shape(PANEL, 24, 0));
@@ -150,8 +216,8 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
         stage = new MotionStage(this);
         stage.setTag("stage");
         stage.setOnClickListener(v -> {
-            if (position >= DemoTimeline.FAILURE && position < DemoTimeline.RETRY) {
-                seek(DemoTimeline.RETRY, animate);
+            if (clip().phase(position) == 1) {
+                seek(clip().retry, animate);
             } else {
                 toggle();
             }
@@ -163,9 +229,9 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
         FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
         bottom.bottomMargin = ui.dp(18);
         window.addView(caption, bottom);
-        LinearLayout.LayoutParams scene = ui.full(20);
+        LinearLayout.LayoutParams scene = ui.full(12);
         int height = getResources().getConfiguration().screenHeightDp;
-        scene.height = ui.dp(Math.min(330, Math.max(202, height * .31f)));
+        scene.height = ui.dp(Math.min(330, Math.max(202, height * .29f)));
         root.addView(window, scene);
 
         LinearLayout transport = ui.row(false);
@@ -176,7 +242,6 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
         transport.addView(playback, new LinearLayout.LayoutParams(-2,-2));
         scrubber = new SeekBar(this);
         scrubber.setTag("time");
-        scrubber.setMax(DemoTimeline.END);
         scrubber.setMinHeight(ui.dp(48));
         scrubber.setContentDescription("动画时间轴");
         scrubber.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -191,30 +256,14 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
         elapsed.setFontFeatureSettings("tnum");
         elapsed.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         elapsed.setTag("elapsed");
-        elapsed.setMinWidth((int) Math.ceil(elapsed.getPaint().measureText("0.000 s")) + ui.dp(4));
+        elapsed.setMinWidth((int) Math.ceil(elapsed.getPaint().measureText("00.000 s")) + ui.dp(4));
         elapsed.setGravity(Gravity.END);
         transport.addView(elapsed);
         root.addView(transport, ui.full(14));
 
-        String[] phases = {"扫描","失败","重试","成功"};
-        int[] samples = {DemoTimeline.SCAN_SAMPLE, DemoTimeline.HINT_SAMPLE,
-                DemoTimeline.RETRY + 270, DemoTimeline.SUCCESS + 605};
-        boolean stack = getResources().getConfiguration().fontScale > 1.45f
-                || getResources().getConfiguration().screenWidthDp < 338;
-        int stepColumns = stack ? 2 : 4;
-        LinearLayout steps = null;
-        for (int i=0; i<phases.length; i++) {
-            int sample = samples[i];
-            Button step = ui.button(phases[i]);
-            step.setTag("step-" + i);
-            step.setOnClickListener(v -> seek(sample, false));
-            if (i % stepColumns == 0) {
-                steps = ui.row(false);
-                root.addView(steps, ui.full(10));
-            }
-            steps.addView(step, ui.cell(i % stepColumns));
-            stops[i] = step;
-        }
+        steps = ui.row(true);
+        root.addView(steps, ui.full(0));
+        boolean stack = stackButtons();
         TextView label = ui.text("动画样式", 18, PAPER, true);
         label.setAccessibilityHeading(true);
         root.addView(label, ui.full(24));
@@ -235,8 +284,42 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
             }
             root.addView(line, ui.full(10));
         }
-        root.addView(ui.text("演示使用模拟结果。识别失败时，点按或上滑重试。",13,MUTED,false), ui.full(18));
+        root.addView(ui.text("演示采用模拟结果。出现失败提示时可点按或上滑重试。",13,MUTED,false), ui.full(18));
         return scroll;
+    }
+
+    private boolean stackButtons() {
+        return getResources().getConfiguration().fontScale > 1.45f
+                || getResources().getConfiguration().screenWidthDp < 338;
+    }
+
+    private void buildSteps() {
+        MotionClip clip = clip();
+        activeClip.setText(clip.summary());
+        scrubber.setMax(clip.end);
+        steps.removeAllViews();
+        lastStep = -1;
+        String[] phases = {"扫描", "失败", "重试", "成功"};
+        int columns = stackButtons() ? 2 : 4;
+        int count = 0;
+        LinearLayout row = null;
+        for (int i = 0; i < phases.length; i++) {
+            int sample = clip.preview(i);
+            if (sample < 0) {
+                stops[i] = null;
+                continue;
+            }
+            int column = count++ % columns;
+            if (column == 0) {
+                row = ui.row(false);
+                steps.addView(row, ui.full(10));
+            }
+            Button step = ui.button(phases[i]);
+            step.setTag("step-" + i);
+            step.setOnClickListener(v -> seek(sample, false));
+            row.addView(step, ui.cell(column));
+            stops[i] = step;
+        }
     }
 
     private BitmapDrawable thumbnail(int option) {
@@ -267,23 +350,29 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
 
     private void refreshMeasure() {
         boolean recording = sampler != null;
-        boolean saved = reports.current(style) != null;
+        boolean reading = session.input.reading();
+        boolean editing = !recording && !reading;
+        boolean saved = session.history.current(style) != null;
         measure.setText(recording ? "取消测量" : saved ? "查看报告" : "测量帧耗时");
-        measure.setEnabled(animate || saved);
+        measure.setEnabled(!reading && (animate || saved));
         measure.setAlpha(measure.isEnabled() ? 1 : .55f);
-        guidance.setText(recording ? "正在测量 " + AnimationStyle.name(style) + "，本轮播放 7.1 秒。"
-                : !animate ? "系统动画已关闭。用下一步检查静态反馈。"
+        choose.setEnabled(editing);
+        choose.setAlpha(editing ? 1 : .55f);
+        guidance.setText(reading ? "正在读取时序文件。"
+                : recording ? "正在测量" + AnimationStyle.name(style) + "，本轮播放 " + clip().duration() + " 秒。"
+                : !animate ? "系统动画已关闭。可点按阶段名称查看静态反馈。"
                 : "拖动时间轴，比较同一时刻的四种反馈。");
-        for (Button b : styles) b.setEnabled(!recording);
-        for (Button b : stops) b.setEnabled(!recording);
-        scrubber.setEnabled(!recording);
-        playback.setEnabled(!recording);
-        stage.setEnabled(!recording);
+        for (Button b : styles) b.setEnabled(editing);
+        for (Button b : stops) if (b != null) b.setEnabled(editing);
+        scrubber.setEnabled(editing);
+        playback.setEnabled(editing && (animate || clip().success > 0));
+        playback.setAlpha(playback.isEnabled() ? 1 : .55f);
+        stage.setEnabled(editing);
     }
 
     private void present(int selected) {
         seek(position, false);
-        report = new FrameReport(this, reports.current(style), reports.latest, selected, this);
+        report = new FrameReport(this, session.history.current(style), session.history.latest(), selected, this);
         report.setOnDismissListener(d -> { if (d == report) report = null; });
         report.show();
     }
@@ -294,9 +383,9 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
             return;
         }
         previousTime = position;
-        sampler = new WindowSampler(getWindow(), stage, style, trace -> {
+        sampler = new WindowSampler(getWindow(), stage, style, clip(), trace -> {
             sampler = null;
-            if (trace.frames.length > 0) reports.remember(trace);
+            if (trace.frames.length > 0) session.history.remember(trace);
             refreshMeasure();
             if (trace.frames.length > 0) present(-1);
             else {
@@ -315,16 +404,19 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
         refreshMeasure();
     }
 
+    @Override public void compare(int selectedStyle, int target) {
+        selectStyle(selectedStyle);
+        present(target);
+    }
+
     @Override public void inspect(int at) { seek(at,false); }
-    @Override public void save(FrameTrace trace) { reports.choose(this,trace); }
+    @Override public void save(FrameTrace trace) { session.output.choose(this,trace); }
     FrameReport activeReport() { return report; }
+    ClipPicker activePicker() { return picker; }
 
     private void toggle() {
-        if (!animate) {
-            int next = position < DemoTimeline.FAILURE ? 1 : position < DemoTimeline.RETRY ? 2
-                    : position < DemoTimeline.SUCCESS ? 3 : 0;
-            stops[next].performClick();
-        } else seek(position == DemoTimeline.END ? 0 : position, !playing);
+        if (!animate) seek(clip().next(position), false);
+        else seek(position == clip().end ? 0 : position, !playing);
     }
 
     private void seek(int at, boolean play) {
@@ -337,27 +429,28 @@ public final class ShowcaseActivity extends Activity implements FrameReport.Acti
     private void runClock() {
         updatePlayback();
         if (!foreground || !playing || !animate) return;
-        clock.setIntValues(position, DemoTimeline.END);
-        clock.setDuration(DemoTimeline.END - position);
+        clock.setIntValues(position, clip().end);
+        clock.setDuration(clip().end - position);
         clock.start();
     }
 
     private void updatePlayback() {
         showTime(position);
-        playback.setText(!animate ? "下一步" : playing ? "暂停" : position == DemoTimeline.END ? "重播" : "播放");
+        playback.setText(!animate ? (clip().success == 0 ? "静态" : "下一步")
+                : playing ? "暂停" : position == clip().end ? "重播" : "播放");
     }
 
     private void render(int at) {
         position = at;
-        stage.update(style, at, animate);
+        stage.update(style, at, animate, clip());
         if (scrubber.getProgress() != at) scrubber.setProgress(at);
-        int phase = at < DemoTimeline.FAILURE ? 0 : at < DemoTimeline.RETRY ? 1 : at < DemoTimeline.SUCCESS ? 2 : 3;
+        int phase = clip().phase(at);
         if (phase != lastStep) {
-            for (int i=0;i<stops.length;i++) paintButton(stops[i], i == phase);
+            for (int i=0;i<stops.length;i++) if (stops[i] != null) paintButton(stops[i], i == phase);
             lastStep = phase;
         }
         showTime(at);
-        String feedback = DemoTimeline.caption(at);
+        String feedback = clip().caption(at);
         if (announcedStyle != style || !feedback.contentEquals(caption.getText())) {
             caption.setText(feedback);
             stage.setContentDescription(AnimationStyle.name(style) + "，" + feedback);

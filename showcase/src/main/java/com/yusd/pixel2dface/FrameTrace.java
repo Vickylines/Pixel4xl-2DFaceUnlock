@@ -5,6 +5,7 @@ import java.util.Arrays;
 /** One playback. Only window frames that match an actual MotionStage draw are included. */
 final class FrameTrace {
     static final long MISSING = -1;
+    final MotionClip clip;
     final int style, sdk, drawings, droppedReports;
     final Frame[] frames;
     final long median, p95, gpu95;
@@ -27,6 +28,7 @@ final class FrameTrace {
     }
 
     private FrameTrace(Collector source) {
+        clip = source.clip;
         style = source.style;
         sdk = source.sdk;
         drawings = source.drawings;
@@ -57,7 +59,7 @@ final class FrameTrace {
     }
 
     // Nearest-rank percentiles, using measured durations in nanoseconds.
-    private static long percentile(long[] sorted, int size, int percentage) {
+    static long percentile(long[] sorted, int size, int percentage) {
         return size == 0 ? MISSING : sorted[(size * percentage - 1) / 100];
     }
 
@@ -76,8 +78,11 @@ final class FrameTrace {
     /** Relative offsets and numeric samples only. No wall-clock timestamps or device identifiers. */
     String json() {
         StringBuilder out = new StringBuilder(256 + 72 * frames.length);
-        out.append("{\"format\":\"motion-frames\",\"version\":1,\"style\":").append(style)
-                .append(",\"api\":").append(sdk).append(",\"durationMs\":").append(DemoTimeline.END)
+        boolean original = clip.equals(MotionClip.RETRY);
+        out.append("{\"format\":\"motion-frames\",\"version\":").append(original ? 1 : 2);
+        if (!original) out.append(',').append(clip.cues());
+        out.append(",\"style\":").append(style)
+                .append(",\"api\":").append(sdk).append(",\"durationMs\":").append(clip.end)
                 .append(",\"drawings\":").append(drawings).append(",\"droppedReports\":").append(droppedReports)
                 .append(",\"columns\":[\"positionMs\",\"offsetNs\",\"totalNs\",\"deadlineNs\",\"drawNs\",\"gpuNs\"],\"frames\":[");
         for (int i = 0; i < frames.length; i++) {
@@ -91,15 +96,19 @@ final class FrameTrace {
 
     /** Single UI thread. Primitive buffers keep the frame callback short and allocation-free. */
     static final class Collector {
+        private final MotionClip clip;
         private final int style, sdk;
         private int drawings, count, dropped, first = Integer.MAX_VALUE;
         private int[] position;
         private long[] timestamp, vsync, total, deadline, draw, gpu;
 
-        Collector(int style, int sdk) {
+        Collector(int style, int sdk) { this(style, sdk, MotionClip.RETRY); }
+
+        Collector(int style, int sdk, MotionClip clip) {
+            this.clip = clip;
             this.style = style;
             this.sdk = sdk;
-            resize(1200);
+            resize(Math.max(1200, clip.end * 144 / 1000 + 2));
         }
 
         private void resize(int length) {
@@ -140,7 +149,7 @@ final class FrameTrace {
             gpu[at] = graphics;
             count++;
             first = Math.min(first, at);
-            return position[at] == DemoTimeline.END;
+            return position[at] == clip.end;
         }
 
         FrameTrace finish() { return new FrameTrace(this); }

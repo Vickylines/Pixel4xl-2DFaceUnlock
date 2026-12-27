@@ -35,14 +35,14 @@ final class MotionStage extends View {
 
     void record(FrameTrace.Collector collector) { capture = collector; }
 
-    void update(int selected, int position, boolean animate) {
+    void update(int selected, int position, boolean animate, MotionClip clip) {
         if (style != selected) {
             style = selected;
             renderer = new LockscreenStyleRenderer(getResources().getConfiguration().fontScale, style);
         }
         time = position;
         motion = animate;
-        frame.sample(style, time, motion);
+        clip.sample(frame, style, time, motion);
         invalidate();
     }
 

@@ -12,19 +12,15 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
-/** One in-memory run per style, surviving a configuration change but not a process restart. */
+/** Keep the selected measurement until the system document picker returns. */
 final class TraceFile {
     static final int SAVE = 91;
-    final FrameTrace[] latest = new FrameTrace[AnimationStyle.COUNT];
     private FrameTrace pending;
-
-    FrameTrace current(int style) { return latest[AnimationStyle.positionOf(style)]; }
-    void remember(FrameTrace trace) { latest[AnimationStyle.positionOf(trace.style)] = trace; }
 
     void choose(Activity owner, FrameTrace trace) {
         Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/json")
-                .putExtra(Intent.EXTRA_TITLE, "帧耗时-" + AnimationStyle.name(trace.style) + ".json");
+                .putExtra(Intent.EXTRA_TITLE, "帧耗时-" + AnimationStyle.name(trace.style) + "-" + trace.clip.end + "ms.json");
         pending = trace;
         try { owner.startActivityForResult(save, SAVE); }
         catch (ActivityNotFoundException error) {

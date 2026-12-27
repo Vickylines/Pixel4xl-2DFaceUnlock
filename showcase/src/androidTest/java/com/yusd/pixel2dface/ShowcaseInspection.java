@@ -26,13 +26,17 @@ import java.util.Arrays;
 /** Exercises the actual packaged demo on an emulator with no lock-screen module installed. */
 public final class ShowcaseInspection extends Instrumentation {
     private volatile ShowcaseActivity activity;
-    private boolean export, measure, compact;
+    private boolean export, measure, compact, samples;
+    private byte[] scene;
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         export = args != null && "true".equals(args.getString("exportFrames"));
         measure = args != null && "true".equals(args.getString("measureFrames"));
         compact = args != null && "true".equals(args.getString("compact"));
+        samples = args != null && "true".equals(args.getString("captureSamples"));
+        if (args != null && args.containsKey("scene64"))
+            scene = android.util.Base64.decode(args.getString("scene64"), android.util.Base64.DEFAULT);
         start();
     }
 
@@ -107,7 +111,9 @@ public final class ShowcaseInspection extends Instrumentation {
             tap("step-0");
             capture("island");
             if (export) exportFrames();
-            String metrics = measure ? new FrameInspection(this, activity).run() : "";
+            String metrics = "";
+            if (scene != null) metrics = new ClipInspection(this, activity).run(scene, measure, samples);
+            else if (measure) metrics = new FrameInspection(this, activity).run(MotionClip.RETRY, false);
             result.putString("stream", "PASS: four styles, play, pause, drag, position retention, swipe and tap retry, success, zero permissions and providers.\n" + metrics);
             status = Activity.RESULT_OK;
         } catch (Throwable e) {
@@ -223,7 +229,7 @@ public final class ShowcaseInspection extends Instrumentation {
             int ms = Math.round(n * 1000f / 30);
             runOnMainSync(() -> {
                 for (int i = 0; i < 4; i++) {
-                    stages[i].update(AnimationStyle.at(i), ms, true);
+                    stages[i].update(AnimationStyle.at(i), ms, true, MotionClip.RETRY);
                     int saved = canvas.save();
                     canvas.translate((i % 2) * w, (i / 2) * h);
                     canvas.clipRect(0, 0, w, h);

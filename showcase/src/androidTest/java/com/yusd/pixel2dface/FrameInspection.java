@@ -7,51 +7,40 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.view.KeyEvent;
 import android.view.View;
-import android.widget.TextView;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.widget.SeekBar;
+import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.Callable;
-import java.util.concurrent.FutureTask;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Runs real Window frame sampling and intercepts only this app's document chooser. */
-final class FrameInspection {
-    private final Instrumentation test;
-    private ShowcaseActivity activity;
-    private final File folder;
+final class FrameInspection extends MotionDriver {
+    FrameInspection(Instrumentation test, ShowcaseActivity activity) { super(test, activity); }
 
-    FrameInspection(Instrumentation test, ShowcaseActivity activity) {
-        this.test = test;
-        this.activity = activity;
-        folder = new File(activity.getCacheDir(), "motion");
-    }
-
-    String run() throws Exception {
+    String run(MotionClip clip, boolean samples) throws Exception {
         if (!ValueAnimator.areAnimatorsEnabled()) {
             check(!onUi(() -> find("measure").isEnabled()), "static motion sampling control");
             return "PASS: system motion disabled, timing control disabled.\n";
         }
         StringBuilder log = new StringBuilder();
-        tap("step-0");
+        tap("step-" + clip.phase(0));
         int start = time();
         begin("measure");
         SystemClock.sleep(180);
         tap("measure");
         check(time() == start && onUi(() -> find("time").isEnabled()), "cancel restores position");
 
+        JSONArray[] captures = new JSONArray[AnimationStyle.COUNT];
         for (int i=0; i<AnimationStyle.COUNT; i++) {
             tap("style-" + i);
             begin("measure");
@@ -59,7 +48,7 @@ final class FrameInspection {
             SystemClock.sleep(450);
             capture("report-" + i);
             ShowcaseInspection.checkLabels(activity.activeReport().getWindow().getDecorView());
-            if (i > 0) check(onUi(() -> find("style-comparison") != null), "compare styles");
+            check(onUi(() -> find("style-comparison") != null) == (i > 0), "same scene only");
             int peak = onUi(() -> activity.activeReport().index());
             onUi(() -> {
                 Bundle data = new Bundle();
@@ -93,18 +82,35 @@ final class FrameInspection {
 
             JSONObject json = save(i);
             JSONArray frames = json.getJSONArray("frames");
+            captures[i] = frames;
             check(frames.length() > 5 && frames.length() <= json.getInt("drawings"), "frame count");
             check(json.getInt("style") == AnimationStyle.at(i), "style ID");
+            check(json.getInt("durationMs") == clip.end, "duration matches imported scene");
+            if (clip.equals(MotionClip.RETRY)) check(json.getInt("version") == 1, "original format");
+            else {
+                check(json.getInt("version") == 2, "scene format");
+                check(json.getInt("successMs") == clip.success && json.getInt("horizonMs") == clip.horizon, "end times");
+                check(json.getInt("failureMs") == clip.failure && json.getInt("retryMs") == clip.retry, "retry times");
+            }
             long offset = -1, peakTotal = frames.getJSONArray(peak).getLong(2);
+            long[] totals = new long[frames.length()];
             int position = -1;
             for (int n = 0; n < frames.length(); n++) {
                 JSONArray row = frames.getJSONArray(n);
                 check(row.getLong(1) > offset && row.getInt(0) >= position, "time order");
                 check(row.getLong(2) > 0 && row.getLong(2) <= peakTotal, "duration");
+                totals[n] = row.getLong(2);
                 position = row.getInt(0);
                 offset = row.getLong(1);
             }
             check(frames.getJSONArray(0).getLong(1) == 0, "relative start");
+            java.util.Arrays.sort(totals);
+            metric(0, totals[(int)Math.ceil(.50 * totals.length) - 1]);
+            metric(1, totals[(int)Math.ceil(.95 * totals.length) - 1]);
+            metric(2, totals[totals.length - 1]);
+            checkTargets(clip,captures,i,peak);
+            log.append("PASS: phase targets, style alignment, late frames and breakdown for style ").append(i).append(".\n");
+            log.append("PASS: median, P95 and max from ").append(frames.length()).append(" exported rows match report.\n");
             tap("inspect-frame");
             check(time() == frames.getJSONArray(peak).getInt(0), "inspect matched stage position");
             int selectedMs = time();
@@ -128,6 +134,10 @@ final class FrameInspection {
                     .append("/").append(json.getInt("drawings")).append(", peak ").append(peak)
                     .append(", JSON saved and position recalled.\n");
         }
+        if (samples) {
+            int count = MotionSheets.capture(activity.getCacheDir(), clip, captures);
+            log.append("PASS: rendered ").append(count).append(" Android reference samples.\n");
+        }
         return log.toString();
     }
 
@@ -137,6 +147,7 @@ final class FrameInspection {
         onUi(() -> {
             check(find(tag).performClick(), "start " + tag);
             check(!activity.getWindow().getDecorView().findViewWithTag("time").isEnabled(), "recording locks seek");
+            check(!activity.getWindow().getDecorView().findViewWithTag("choose-clip").isEnabled(), "recording locks scene");
             return null;
         });
     }
@@ -161,18 +172,99 @@ final class FrameInspection {
         }
     }
 
+    private static String millis(long nanos) {
+        return String.format(java.util.Locale.ROOT, "%.2f\u00a0ms", nanos / 1_000_000.0);
+    }
+
+    private void current(JSONArray frames, int at) throws Exception {
+        check(onUi(() -> activity.activeReport().index()) == at, "selected " + at);
+        String expected = String.format(activity.getResources().getConfiguration().getLocales().get(0),
+                "第 %d 帧，共 %d 帧", at+1, frames.length());
+        check(onUi(() -> expected.contentEquals(((TextView)find("selected-sample")).getText())), "sample ordinal");
+        for (String tag : new String[]{"frame-draw", "frame-gpu", "frame-deadline"}) {
+            long nanos = frames.getJSONArray(at).getLong(tag.endsWith("draw") ? 4 : tag.endsWith("gpu") ? 5 : 3);
+            check(onUi(() -> {
+                TextView field = (TextView)find(tag);
+                return nanos < 0 ? !field.isShown() : field.isShown() && millis(nanos).contentEquals(field.getText());
+            }), tag);
+        }
+    }
+
+    private static int nearest(JSONArray rows, int ms) throws Exception {
+        int best = 0;
+        for (int n=1; n<rows.length(); n++) {
+            int t = rows.getJSONArray(n).getInt(0), last = rows.getJSONArray(best).getInt(0);
+            if (Math.abs(t-ms) < Math.abs(last-ms)) best = n;
+        }
+        return best;
+    }
+
+    private void checkTargets(MotionClip clip, JSONArray[] captures, int style, int peak) throws Exception {
+        JSONArray frames = captures[style];
+        int n = frames.length();
+        current(frames,peak);
+        int[] count = new int[4], peaks = {-1,-1,-1,-1};
+        long[][] totals = new long[4][n];
+        java.util.ArrayList<Integer> late = new java.util.ArrayList<>();
+        for (int i=0; i<n; i++) {
+            JSONArray frame = frames.getJSONArray(i);
+            int t = frame.getInt(0);
+            int phase = t >= clip.success ? 3 : clip.failure < 0 || t < clip.failure ? 0 : t < clip.retry ? 1 : 2;
+            totals[phase][count[phase]++] = frame.getLong(2);
+            if (peaks[phase] < 0 || frame.getLong(2) > frames.getJSONArray(peaks[phase]).getLong(2)) peaks[phase] = i;
+            if (frame.getLong(3) > 0 && frame.getLong(2) >= frame.getLong(3)) late.add(i);
+        }
+        for (int phase=0; phase<4; phase++) {
+            String tag = "phase-" + phase;
+            check(onUi(() -> find(tag)!=null) == (count[phase] > 0), tag + " availability");
+            if (count[phase] == 0) continue;
+            java.util.Arrays.sort(totals[phase],0,count[phase]);
+            String p95 = millis(totals[phase][(int)Math.ceil(.95*count[phase])-1]);
+            check(onUi(() -> find(tag).getContentDescription().toString().contains("P95 " + p95)), tag + " P95");
+            tap(tag);
+            current(frames,peaks[phase]);
+        }
+        key(KeyEvent.KEYCODE_MOVE_END);
+        check(onUi(() -> find("next-late")!=null) == !late.isEmpty(), "deadline availability");
+        if (!late.isEmpty()) {
+            if (late.get(0) == n-1) key(KeyEvent.KEYCODE_MOVE_HOME);
+            tap("next-late");
+            current(frames,late.get(0));
+            if (late.size() == 1) check(onUi(() -> !find("next-late").isEnabled()), "only one late frame");
+            else {
+                tap("next-late");
+                current(frames,late.get(1));
+            }
+        }
+        if (style > 0) {
+            key(KeyEvent.KEYCODE_MOVE_HOME);
+            if (peak != 0) tap("slowest-frame");
+            int other = nearest(captures[0],frames.getJSONArray(peak).getInt(0));
+            tap("result-" + AnimationStyle.at(0));
+            int selected = onUi(() -> activity.activeReport().index());
+            int aligned = captures[0].getJSONArray(selected).getInt(0);
+            check(aligned == captures[0].getJSONArray(other).getInt(0), "matched style position");
+            current(captures[0],selected);
+            tap("result-" + AnimationStyle.at(style));
+            int back = onUi(() -> activity.activeReport().index());
+            check(frames.getJSONArray(back).getInt(0) == frames.getJSONArray(nearest(frames,aligned)).getInt(0),
+                    "matched return position");
+            current(frames,back);
+        }
+        key(KeyEvent.KEYCODE_MOVE_HOME);
+        if (peak != 0) tap("slowest-frame");
+        current(frames,peak);
+    }
+
+    private void metric(int slot, long nanos) throws Exception {
+        String rendered = onUi(() -> ((TextView)find("stat-" + slot)).getText().toString());
+        String expected = millis(nanos);
+        check(expected.equals(rendered), "metric " + slot + " expected " + expected + ", found " + rendered);
+    }
+
     private void key(int code) throws Exception {
         check(onUi(() -> find("frame-plot").dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code))),
                 "chart key " + code);
-    }
-
-    private void recreate() throws Exception {
-        Instrumentation.ActivityMonitor monitor = test.addMonitor(ShowcaseActivity.class.getName(), null, false);
-        test.runOnMainSync(activity::recreate);
-        Activity replacement = test.waitForMonitorWithTimeout(monitor, 10_000);
-        check(replacement instanceof ShowcaseActivity && replacement != activity, "activity recreation");
-        activity = (ShowcaseActivity)replacement;
-        test.waitForIdleSync();
     }
 
     private JSONObject save(int index) throws Exception {
@@ -210,38 +302,5 @@ final class FrameInspection {
             test.removeMonitor(monitor);
             resolver.delete(dest,null,null);
         }
-    }
-
-    private void capture(String name) throws Exception {
-        Bitmap bitmap = test.getUiAutomation().takeScreenshot();
-        try (FileOutputStream out = new FileOutputStream(new File(folder,name+".png"))) {
-            bitmap.compress(Bitmap.CompressFormat.PNG,100,out);
-        }
-        bitmap.recycle();
-    }
-
-    private <T> T onUi(Callable<T> request) throws Exception {
-        FutureTask<T> future = new FutureTask<>(request);
-        test.runOnMainSync(future);
-        return future.get();
-    }
-
-    private int time() throws Exception {
-        return onUi(() -> ((SeekBar)activity.getWindow().getDecorView().findViewWithTag("time")).getProgress());
-    }
-
-    private View find(String tag) {
-        FrameReport report = activity.activeReport();
-        if (report != null && report.isShowing()) return report.getWindow().getDecorView().findViewWithTag(tag);
-        return activity.getWindow().getDecorView().findViewWithTag(tag);
-    }
-
-    private void tap(String tag) throws Exception {
-        check(onUi(() -> find(tag).performClick()), "tap " + tag);
-        test.waitForIdleSync();
-    }
-
-    private static void check(boolean condition, String message) {
-        if (!condition) throw new AssertionError(message);
     }
 }

@@ -17,11 +17,11 @@ final class WindowSampler implements Window.OnFrameMetricsAvailableListener {
     private final Runnable finish = this::finish;
     private boolean active = true, ending;
 
-    WindowSampler(Window window, MotionStage stage, int style, Consumer<FrameTrace> onFinish) {
+    WindowSampler(Window window, MotionStage stage, int style, MotionClip clip, Consumer<FrameTrace> onFinish) {
         this.window = window;
         this.stage = stage;
         this.onFinish = onFinish;
-        collector = new FrameTrace.Collector(style, Build.VERSION.SDK_INT);
+        collector = new FrameTrace.Collector(style, Build.VERSION.SDK_INT, clip);
         // Both sampling points use the UI thread. No locks, posting of samples, or FrameMetrics copies.
         window.addOnFrameMetricsAvailableListener(this, main);
         stage.record(collector);
