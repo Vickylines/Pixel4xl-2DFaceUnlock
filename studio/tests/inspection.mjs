@@ -177,6 +177,30 @@ try {
     assert.deepEqual(bad,[],width+' px');
     if(width===390) await page.screenshot({path:resolve(output,'phone.png'),fullPage:true});
   }
+  const ms=item.rows[1].ms;
+  for(const i of [1,0,2]) {
+    const other=last.results[i];
+    const nearest=other.rows.reduce((a,b)=>Math.abs(a.ms-ms)<=Math.abs(b.ms-ms)?a:b);
+    await $('#styles button').nth(i).click();
+    await wait(last.engine,i,nearest.index,1);
+    await compare(nearest);
+    assert.match(await $('#reference span').textContent(),/轻锁第 2 帧/);
+  }
+  await $('#modes button').first().click();
+  await $('#cost').click();
+  const exporting=page.waitForEvent('download');
+  await $('#download').click();
+  const alternate=resolve(output,'paired.html');
+  await (await exporting).saveAs(alternate);
+  const config=JSON.parse((await readFile(alternate,'utf8')).match(/<script id="setting"[^>]*>([^<]+)/)[1]);
+  assert.equal(config.report.referenceRecord,4);
+  assert.equal(config.report.referenceFrame,2);
+  assert.equal(config.report.selection,2);
+  await $('#reference button').click();
+  await wait(last.engine,3,1,0);
+  assert.ok(await $('#reference').isHidden());
+  await assertTiming(item.trace.frames[1]);
+  console.log('switch styles, change the metric and save with the original frame as reference');
   assert.deepEqual(errors,[]);
   console.log(engine,name,'single file, peak, contour, color, keys, pixels, export, 11 widths');
 } finally { await browser.close(); }

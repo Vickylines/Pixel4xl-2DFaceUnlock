@@ -118,7 +118,7 @@ dialog::backdrop{background:#050b14ae}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#c9d3e2;font-size:12px}
 dl{border-top:1px solid var(--line);padding-top:17px;margin-bottom:0;display:grid;grid-template-columns:1fr 1fr;font-size:14px;gap:8px}
 dd{margin:0;color:#bdcbd8}
-#toast{position:fixed;bottom:22px;left:50%;translate:-50% 0;border-radius:10px;border:1px solid #425062;padding:10px 16px;background:#202c38;box-shadow:0 5px 26px #0005;width:max-content;max-width:95vw;font-size:14px;z-index:5}
+#toast{pointer-events:none;position:fixed;bottom:22px;left:50%;translate:-50% 0;border-radius:10px;border:1px solid #425062;padding:10px 16px;background:#202c38;box-shadow:0 5px 26px #0005;width:max-content;max-width:95vw;font-size:14px;z-index:5}
 #output{width:min(610px,94vw);padding:19px 22px 24px}
 #proof{min-height:90px;display:grid;place-items:center;margin:14px auto;border-radius:10px;overflow:hidden;background:#0e151e}
 #proof canvas,#proof img{display:block;max-width:100%;max-height:37vh;object-fit:contain}

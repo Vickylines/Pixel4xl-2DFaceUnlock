@@ -30,10 +30,7 @@ function installInspection(player) {
 
   function currentIndex(i) {
     if (!timing) return position;
-    if (cursor && i === selected) return cursor.index;
-    const track = tracks[i];
-    const time = cursor ? tracks[selected].positions[cursor.index] : times[position];
-    return nearest(track.positions,time);
+    return cursor ? cursor.point.match(tracks[i]) : nearest(tracks[i].positions,times[position]);
   }
 
   function render() {
@@ -41,7 +38,7 @@ function installInspection(player) {
     const visible = player.selection();
     if (!visible.includes(tracks[selected].style)) {
       const next = tracks.findIndex(track => visible.includes(track.style));
-      if (next !== -1) {selected = next; cursor = null;}
+      if (next !== -1) selected = next;
     }
     plots.forEach((plot,i) => {
       const index = currentIndex(i), track = tracks[i];
@@ -57,7 +54,10 @@ function installInspection(player) {
       $('#metric').textContent = track.title + '　' + millis(total);
       $('#metric').classList.toggle('late',budget > 0 && total >= budget);
       $('#coordinate').textContent = '采样 ' + seconds(ms) + '　' + picture;
-      $('#run-detail').textContent = track.name + '，API ' + track.api + '，第 ' + (index+1) + ' 帧';
+      const point = cursor?.point;
+      const origin = point && point.source !== track ?
+        '。基准为' + point.source.title + '第 ' + (point.index+1) + ' 帧，' + point.offset(ms) : '';
+      $('#run-detail').textContent = track.name + '，API ' + track.api + '，第 ' + (index+1) + ' 帧' + origin;
       [track.median,track.p95,track.frames[track.peak][2],draw,gpu,budget].forEach((ns,n) => {
         const label = millis(ns);
         if (readings[n].textContent !== label) readings[n].textContent = label;
@@ -89,13 +89,13 @@ function installInspection(player) {
     render();
   }
 
-  function choose(i, index) {
+  function choose(i, index, point) {
     const track = tracks[i];
     const n = Math.max(0,Math.min(track.positions.length-1,index));
     selected = i;
     const picture = timing ? nearest(times,track.positions[n]) : n;
-    cursor = timing ? {index:n,picture} : null;
     player.reveal(track.style);
+    cursor = timing ? {point:point || new MotionTrace.FramePoint(track,n),picture} : null;
     player.seek(picture);
   }
 
@@ -135,7 +135,8 @@ function installInspection(player) {
     $('#drag-tip').hidden = runs !== samples;
     $('#upload').textContent = runs === samples ? '导入帧记录' : '重新导入';
     plots = tracks.map((track,i) => framePlot(track,ceiling,timing,
-      ms => choose(i,ms === null ? currentIndex(i) : nearest(track.positions,ms)), key => move(i,key)));
+      ms => ms === null ? choose(i,currentIndex(i),cursor?.point) : choose(i,nearest(track.positions,ms)),
+      key => move(i,key)));
     trackList.replaceChildren(...plots.map(plot => plot.root));
     render();
   }
@@ -165,8 +166,13 @@ function installInspection(player) {
     try {
       const loaded = await MotionTrace.files(files);
       if (id !== importID) return;
-      runs = loaded;
+      runs = loaded.traces;
       setPanel(true,true,true);
+      if (loaded.point) {
+        const {point,selection} = loaded;
+        const origin = new MotionTrace.FramePoint(tracks[runs.indexOf(point.source)],point.index);
+        choose(selection,origin.match(tracks[selection]),origin);
+      }
       $('#drop-status').textContent = '';
     } catch (error) {
       if (id !== importID) return;

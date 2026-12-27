@@ -65,6 +65,8 @@ figure output{display:none;position:absolute;top:10px;right:15px;color:#e0ecfc;t
 #pin{min-height:31px;font-size:13px;padding:0 6px;color:#bdcde0}
 #pin[aria-pressed=true]{color:var(--mint)}
 .transport{padding:15px 22px 8px}
+#reference{display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:5px 22px;color:#bdc9d8;font-size:13px;font-variant-numeric:tabular-nums}
+#reference button{min-height:36px;font-size:13px}
 .buttons button{padding:0;width:37px;background:#233042}
 #position,#elapsed,#total{font-family:var(--mono);white-space:nowrap;font-variant-numeric:tabular-nums}
 #position{font-size:14px;min-width:10ch;text-align:center}

@@ -1,15 +1,16 @@
-"""Bundle the offline editor and the live renderer check, with stable timestamps."""
+"""Package the editor, two replayable cases and their numeric transfer samples."""
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
-PAGES = ("pixel-motion.html", "pixel-motion-check.html")
+FILES = ("pixel-motion.html", "pixel-motion-alignment.html", "pixel-motion-check.html",
+         "retry-scene.json", "retry-comparison.json")
 DESTINATION = ROOT / "docs" / "Pixel-Motion-Studio.zip"
 
 
 def package():
-    contents = {name: (ROOT / "build" / name).read_bytes() for name in PAGES}
+    contents = {name: (ROOT / "build" / name).read_bytes() for name in FILES}
     DESTINATION.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(DESTINATION, "w") as archive:
         for name, data in contents.items():
@@ -18,7 +19,7 @@ def package():
             entry.external_attr = 0o100644 << 16
             archive.writestr(entry, data, compress_type=ZIP_DEFLATED, compresslevel=9)
     with ZipFile(DESTINATION) as archive:
-        assert archive.namelist() == list(PAGES)
+        assert archive.namelist() == list(FILES)
         for name, data in contents.items():
             assert archive.read(name) == data
             print(name, len(data), sha256(data).hexdigest())

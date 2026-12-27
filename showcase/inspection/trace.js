@@ -17,6 +17,25 @@ globalThis.MotionTrace = (() => {
     return lo && ms - sequence[lo - 1] <= sequence[lo] - ms ? lo - 1 : lo;
   }
 
+  // Keep an exact sample as the reference. Repeatedly snapping the previous
+  // match to another run accumulates error, especially around missing frames.
+  class FramePoint {
+    constructor(source, index) {
+      this.source = source;
+      this.index = index;
+      this.time = source.positions[index];
+    }
+
+    match(trace) {
+      return trace === this.source ? this.index : nearest(trace.positions, this.time);
+    }
+
+    offset(ms) {
+      const delta = ms - this.time;
+      return delta === 0 ? '时间一致' : '当前' + (delta > 0 ? '晚 ' : '早 ') + Math.abs(delta) + ' ms';
+    }
+  }
+
   // The fixed 213-picture viewer can only display its original retry sequence.
   // Studio supplies a decoder for other timings and renders them at the sampled ms.
   function read(value, name, decodeScene) {
@@ -59,17 +78,47 @@ globalThis.MotionTrace = (() => {
             peak, late, compared, median:percentile(50), p95:percentile(95)};
   }
 
+  // On disk, ordinals match the record and frame numbers shown to the reader.
+  const referenceOf=(traces,point)=>({
+    referenceRecord:traces.indexOf(point.source)+1,referenceFrame:point.index+1
+  });
+  function referenceFrom(traces,{referenceRecord,referenceFrame}) {
+    const trace=traces[referenceRecord-1];
+    if(!Number.isInteger(referenceRecord) || !trace || !Number.isInteger(referenceFrame) ||
+        referenceFrame<1 || referenceFrame>trace.frames.length) throw Error('请检查基准记录和帧号');
+    return new FramePoint(trace,referenceFrame-1);
+  }
+  function comparisonFrom(value,decode) {
+    const {records,selectedRecord}=value;
+    if(value.version!==1 || !Array.isArray(records) || records.length<2 || records.length>maxFiles ||
+        !Number.isInteger(selectedRecord) || selectedRecord<1 || selectedRecord>records.length)
+      throw Error('请检查整组记录的版本、数量和选中项');
+    const traces=records.map(record=>{
+      const trace=decode(record);
+      // The decoded fields are numeric. Extra input metadata never enters a report.
+      if(JSON.stringify(trace.frames).length>maxFileBytes) throw Error('每份帧记录最多 2 MB');
+      return trace;
+    });
+    return {traces,selection:selectedRecord-1,point:referenceFrom(traces,value)};
+  }
+
   async function files(list) {
     if (list.length > maxFiles) throw Error('每组最多比较 ' + maxFiles + ' 份记录');
     const traces = [];
     for (const file of list) {
-      if (file.size > maxFileBytes) throw Error('每份记录最多 2 MB');
+      if (file.size > maxFiles * maxFileBytes) throw Error('整组记录最多 16 MB');
+      if (list.length > 1 && file.size > maxFileBytes) throw Error('每份记录最多 2 MB');
       let value;
       try { value = JSON.parse(await file.text()); }
       catch { throw Error('请检查 ' + file.name + ' 的 JSON 格式'); }
+      if (value?.format === 'motion-comparison') {
+        if (list.length !== 1) throw Error('请单独打开整组记录');
+        return comparisonFrom(value, row => read(row, file.name));
+      }
+      if (file.size > maxFileBytes) throw Error('每份记录最多 2 MB');
       traces.push(read(value, file.name));
     }
-    return traces;
+    return {traces};
   }
 
   function csv(trace, counts) {
@@ -81,5 +130,6 @@ globalThis.MotionTrace = (() => {
       })].join('\r\n') + '\r\n';
   }
 
-  return {read, files, times, nearest, csv, maxFiles, maxFileBytes, columns, ids};
+  return {read, files, times, nearest, FramePoint, csv, maxFiles, maxFileBytes, columns, ids,
+          referenceOf, referenceFrom, comparisonFrom};
 })();

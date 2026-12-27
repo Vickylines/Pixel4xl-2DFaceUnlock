@@ -143,12 +143,28 @@ async function verifyImports(page,position) {
   assert.match(await page.locator('#metric').innerText(),/2\.10 ms/);
   await page.locator('#later').click();
   assert.match(await page.locator('#metric').innerText(),/2\.00 ms/);
+  await page.locator('.identity').nth(1).click();
+  assert.match(await page.locator('#metric').innerText(),/2\.10 ms/);
+  await page.locator('.identity').first().click();
+  assert.match(await page.locator('#metric').innerText(),/2\.00 ms/);
   await plot.press('End');
   await position(212);
   assert.match(await page.locator('#coordinate').innerText(),/7\.100 s.*7\.067 s/);
   assert.match(await page.locator('#dataset').innerText(),/7 次绘制中匹配 5 帧，系统丢弃 2 份/);
   assert.deepEqual((await page.locator('#stats dd').allTextContents()).slice(-2),['—','—']);
   assert.equal((await csv(page))[1].at(-1),'');
+  const other={...trace,style:6,frames:[[0,0,1000000,-1,500000,-1],[100,14,3000000,-1,750000,-1]]};
+  const group={format:'motion-comparison',version:1,selectedRecord:2,referenceRecord:1,
+    referenceFrame:4,records:[trace,other]};
+  await files.setInputFiles(payload(group));
+  await page.waitForFunction(()=>document.querySelector('#run-detail').textContent.includes('晚 36 ms'));
+  await position(3);
+  assert.match(await page.locator('#metric').innerText(),/3\.00 ms/);
+  await page.locator('.identity').first().click();
+  await position(2);
+  assert.match(await page.locator('#metric').innerText(),/2\.00 ms/);
+  await files.setInputFiles(payload({...group,referenceFrame:6}));
+  await page.waitForFunction(()=>document.querySelector('#drop-status').textContent.includes('基准记录'));
   await files.setInputFiles([payload({version:8})]);
   await page.waitForFunction(()=>document.querySelector('#drop-status').textContent.includes('帧记录'));
   assert.equal(await page.locator('.track').count(),2,'previous runs retained');

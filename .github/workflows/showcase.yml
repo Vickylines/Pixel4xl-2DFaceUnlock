@@ -79,6 +79,7 @@ jobs:
             adb -s emulator-5554 install -r showcase/build/outputs/apk/androidTest/debug/showcase-debug-androidTest.apk
             python3 tools/record_motion.py --serial emulator-5554 ${{ matrix.options }}
             python3 tools/record_motion.py --serial emulator-5554 --measure-only ${{ matrix.options }}
+            python3 tools/record_motion.py --serial emulator-5554 --batch ${{ matrix.options }}
             python3 tools/record_motion.py --serial emulator-5554 --scene ${{ matrix.scene }} ${{ matrix.options }}
       - name: Compress the recording and compare every pixel
         if: matrix.api == 35
@@ -105,7 +106,8 @@ jobs:
           node inspection/pack.mjs
           node tests/inspection.mjs
           python3 package.py
-          cp build/pixel-motion*.html reports/chromium/animation.png reports/inspection.html ../showcase/build/demo/
+          cp build/pixel-motion*.html build/retry-*.json reports/chromium/animation.png reports/inspection.html ../showcase/build/demo/
+          cp reports/chromium/device/gap.png ../showcase/build/demo/
           cp reports/chromium/scene.json reports/chromium/device/measurement.html ../showcase/build/demo/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.api == 35
@@ -134,6 +136,7 @@ jobs:
             studio/reports/chromium/workbench.png
             studio/reports/chromium/phone.png
             showcase/build/measurements
+            showcase/build/batch-measurements
             showcase/build/motion.html
             showcase/build/test-results/testDebugUnitTest/*.xml
             showcase/build/reports/lint-results-release.*
@@ -187,6 +190,8 @@ jobs:
           path: |
             studio/reports/webkit/check/
             studio/reports/webkit/comparison/
+            studio/reports/webkit/device/gap.png
+            studio/reports/webkit/device/share-390.png
             studio/reports/webkit/reuse.json
             studio/reports/webkit/scene.json
             studio/reports/webkit/phone.png

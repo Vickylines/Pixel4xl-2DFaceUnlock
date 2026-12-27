@@ -25,7 +25,8 @@ class SampleTiming {
     if(active) this.show(this.style,this.index);
   }
 
-  show(style,index) {
+  show(style,index,point=this.point) {
+    this.point=point;
     this.style=style;
     this.index=index;
     if(!this.active) return;
@@ -49,7 +50,7 @@ class SampleTiming {
   download() {
     const {style,index,traces,chart}=this,trace=traces[style];
     const report={items:traces.map(t=>t.style),selection:style,cursor:index,hz:0,zoom:chart.zoom,
-      comparison:0,divider:50,anchor:chart.anchor};
+      ...MotionData.referenceOf(traces,this.point),comparison:0,divider:50,anchor:chart.anchor};
     const time=trace.frames[index][0];
     const config={scene:trace.scene,time,view:trace.style,loop:false,speed:1,playing:false,report};
     const template=JSON.parse(this.$('studio').textContent);

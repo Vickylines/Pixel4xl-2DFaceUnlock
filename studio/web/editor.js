@@ -20,11 +20,14 @@
   const triggers=[...document.querySelectorAll('[data-send]')];
   const pressed=(button,on)=>button.setAttribute('aria-pressed',on);
   const seconds=t=>(t/1000).toFixed(3);
+  const hideNotice=()=>$('#toast').hidden=true;
+  window.addEventListener('resize',hideNotice);
+  document.addEventListener('pointerdown',hideNotice);
   function toast(text) {
     clearTimeout(toastTimer);
     $('#toast').textContent=text;
     $('#toast').hidden=false;
-    toastTimer=setTimeout(()=>$('#toast').hidden=true,2600);
+    toastTimer=setTimeout(hideNotice,2600);
   }
   function save(blob,name) {
     const link=document.createElement('a');

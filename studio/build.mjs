@@ -5,7 +5,7 @@ import './web/motion-data.js';
 import {renderer,source,hints,licenseText} from './code.mjs';
 
 const license=await licenseText();
-const programs=['scenario','motion-data','axis','frame-chart','pixels','raster','pair','device','stage','durations','timeline','apng','media','editor'];
+const programs=['scenario','motion-data','axis','frame-chart','pixels','raster','pair','alignment','device','stage','durations','timeline','apng','media','editor'];
 const body=[await renderer(),await source('../showcase/inspection/trace.js'),
   ...await Promise.all(programs.map(name=>source('web/'+name+'.js')))].join('\n;\n');
 const css=[await hints(),await source('web/style.css'),await source('web/frame-chart.css'),await source('web/device.css')].join('\n');
@@ -22,5 +22,21 @@ const html=(await source('web/index.html'))
   .replace('<!-- notices -->',()=>license)
   .replace('/* studio-app */',()=>body.replace(/<\/script/gi,'<\\/script'));
 await mkdir(new URL('build/',import.meta.url),{recursive:true});
-await writeFile(new URL('build/pixel-motion.html',import.meta.url),html);
-console.log('pixel-motion.html',Buffer.byteLength(html),'bytes');
+const traces=examples.map(v=>MotionData.traceFrom(v,650));
+const focus=traces.find(trace=>trace.style===2);
+const {point,other}=MotionData.widestGap(traces,focus);
+const selection=traces.indexOf(other),cursor=point.match(other);
+const report={items:traces.map(t=>t.style),selection,cursor,hz:0,zoom:false,
+  ...MotionData.referenceOf(traces,point),comparison:0,divider:50};
+const start={scene:other.scene,time:other.positions[cursor],view:other.style,loop:false,speed:1,playing:false,report};
+const aligned=html.replace(/(<script id="setting"[^>]*>)[^<]*/,(_,tag)=>tag+JSON.stringify(start));
+const files={
+  'pixel-motion.html':html,
+  'pixel-motion-alignment.html':aligned,
+  'retry-scene.json':JSON.stringify(MotionData.documentFor(focus.scene,focus.style))+'\n',
+  'retry-comparison.json':JSON.stringify(MotionData.comparisonOf(traces,other,point))+'\n'
+};
+for (const [name,value] of Object.entries(files)) {
+  await writeFile(new URL('build/'+name,import.meta.url),value);
+  console.log(name,Buffer.byteLength(value),'bytes');
+}

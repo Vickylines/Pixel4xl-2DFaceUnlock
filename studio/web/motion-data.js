@@ -29,16 +29,48 @@ globalThis.MotionData=(()=>{
     const timing=key(scene)===key(repeat())?{version:1,durationMs:scene.end}:{version:2,...cues(scene)};
     return {format:'motion-frames',...timing,style:ids[style],api,drawings,droppedReports,columns,frames};
   }
+  const {referenceOf,referenceFrom}=MotionTrace;
+  // Largest distance from any sample in the chosen run to its closest
+  // counterpart in another run. Prefer the earlier sample in a tie.
+  function widestGap(traces,source) {
+    let gap=null;
+    for(const other of traces) {
+      if(other===source) continue;
+      for(let i=0;i<source.positions.length;i++) {
+        const ms=source.positions[i],j=MotionTrace.nearest(other.positions,ms);
+        const distance=Math.abs(ms-other.positions[j]);
+        if(distance && (!gap || distance>gap.distance))
+          gap={distance,other,point:new MotionTrace.FramePoint(source,i)};
+      }
+    }
+    return gap;
+  }
+  function comparisonOf(traces,current,point) {
+    return {format:'motion-comparison',version:1,selectedRecord:traces.indexOf(current)+1,
+      ...referenceOf(traces,point),records:traces.map(documentOf)};
+  }
+  function comparisonFrom(value,ready) {
+    const group=MotionTrace.comparisonFrom(value,row=>traceFrom(row,ready));
+    const scene=key(group.traces[0].scene);
+    if(group.traces.some(t=>key(t.scene)!==scene)) throw Error('同组记录应使用相同的时序');
+    return group;
+  }
   async function open(files,ready) {
     if(!files.length || files.length>maxFiles) throw Error('一次可以打开一份时序或最多八份帧记录');
     const traces=[];
     for(const file of files) {
-      if(file.size>maxFileBytes) throw Error('每份帧记录最多 2 MB');
+      if(file.size>maxFiles*maxFileBytes) throw Error('整组记录最多 16 MB');
+      if(files.length>1 && file.size>maxFileBytes) throw Error('每份帧记录最多 2 MB');
       let value,source;
       try {
         source=await file.text();
         value=JSON.parse(source);
       } catch { throw Error('请选择完整的 JSON 文件'); }
+      if(value?.format==='motion-comparison') {
+        if(files.length!==1) throw Error('请单独打开整组记录');
+        return comparisonFrom(value,ready);
+      }
+      if(file.size>maxFileBytes) throw Error('每份帧记录最多 2 MB');
       if(value?.format==='motion-scene') {
         if(files.length!==1) throw Error('时序文件请单独打开。比较性能时请选择帧记录');
         // The scene schema is flat and its sole string is the format tag.
@@ -101,5 +133,6 @@ globalThis.MotionData=(()=>{
     return rows.map(row=>row.join(',')).join('\r\n')+'\r\n';
   }
 
-  return {rates,key,milliseconds,documentFor,sceneFrom,traceFrom,documentOf,open,budget,missed,analyze,csv};
+  return {rates,key,milliseconds,documentFor,sceneFrom,traceFrom,documentOf,referenceOf,referenceFrom,
+    comparisonOf,widestGap,open,budget,missed,analyze,csv};
 })();

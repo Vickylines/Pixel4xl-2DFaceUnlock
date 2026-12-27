@@ -6,11 +6,11 @@
           <b id="send-duration"></b>
           <button id="send-scene" class="outline"><svg><use href="#download"/></svg>导出时序</button>
         </div>
-        <p>用 Android 演示打开「切换时序」，导入时序文件。点「测量帧耗时」，播放结束后导出记录。</p>
+        <p>用 Android 演示打开「切换时序」，导入时序文件。点「测量四款」，结束后选「导出整组」。</p>
         <div class="load-zone">
           <svg aria-hidden="true"><use href="#folder"/></svg>
           <strong>把帧记录拖到这里</strong>
-          <p>一次最多比较八份记录，也可以单独打开一份时序。文件留在本机。</p>
+          <p>选择整组 JSON 或最多八份帧记录。时序文件可单独打开，所有文件都留在本机。</p>
           <div class="pick-row">
             <button id="read-files" class="primary">选择 JSON</button>
             <button id="read-examples">体验模拟器样本</button>
@@ -53,6 +53,12 @@
           <button class="outline" id="jump-peak">最慢帧</button>
           <button class="outline" id="jump-late">下一处超时</button>
         </div>
+        <div id="alignment" hidden>
+          <div><span id="reference-name"></span><strong id="sample-skew"></strong></div>
+          <button id="show-alignment" hidden aria-controls="aligned-frames">对照画面</button>
+          <button id="back-to-reference" class="accent">回到基准</button>
+          <button id="max-gap" title="在基准记录里找到与其他记录最难对齐的一帧"></button>
+        </div>
       </section>
       <input type="file" hidden id="trace-files" accept=".json,application/json" multiple>
     </div>
@@ -69,6 +75,17 @@
       <p>按相邻采样时刻重绘 372 × 258 像素的动画。预乘透明度后，任一颜色通道或透明度相差至少 12 级的像素以橙色标出。</p>
       <button id="pair-png" class="outline"><svg><use href="#download"/></svg>保存对照图</button>
     </div>
+    <section id="aligned-frames" aria-labelledby="align-title" hidden>
+      <div class="align-top">
+        <div><h2 id="align-title" tabindex="-1">采样对照</h2><p id="align-note"></p></div>
+        <div class="align-actions">
+          <button id="go-reference" class="accent">回到基准帧</button>
+          <button id="save-alignment" class="outline"><svg><use href="#download"/></svg>保存对照图</button>
+        </div>
+      </div>
+      <div id="align-plates"></div>
+      <p id="align-foot"></p>
+    </section>
     <div class="comparison">
       <section aria-labelledby="phase-head">
         <div class="comparison-title"><h2 id="phase-head">分段耗时</h2><span>点选阶段，定位最慢帧</span></div>
@@ -88,6 +105,7 @@
     <div class="trace-actions">
       <button id="edit-clip" class="accent">编辑这段时序</button>
       <button id="save-clip" class="outline">导出时序</button>
+      <button id="save-comparison" class="outline" title="保存相同时序的记录和当前比较位置">导出整组</button>
       <button id="attach" class="outline"><svg><use href="#folder"/></svg>添加记录</button>
       <button id="remove-trace">移除当前记录</button>
       <button id="clear-traces">清空列表</button>

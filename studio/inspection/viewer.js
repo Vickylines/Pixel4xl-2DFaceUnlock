@@ -64,12 +64,10 @@ function openInspection({sets,layers},redraw) {
   }
 
   function switchStyle(next) {
-    const t=entry().ms;
-    const rows=report.results[next].rows;
-    const nearest=rows.reduce((best,r)=>Math.abs(r.ms-t)<Math.abs(best.ms-t)?r:best);
-    show(next,nearest.index);
+    const point=timing.point;
+    show(next,point.match(timing.traces[next]),point);
   }
-  function show(next,position) {
+  function show(next,position,point) {
     style=next;
     group($('styles'),style);
     group($('modes'),mode);
@@ -82,18 +80,30 @@ function openInspection({sets,layers},redraw) {
     $('gain').hidden=!hasBaseline;
     if(hasBaseline) $('gain').disabled=greatest([style]).gain<=0;
     chart.record(series,MotionStory.phases(report.scene),mode===2);
-    select(position);
+    select(position,point);
   }
 
   // Decompression can finish out of order during a long drag. Commit a whole
   // comparison together and keep the export button tied to that exact row.
-  async function select(position) {
+  async function select(position,reference) {
     const job=++serial;
     index=MotionStory.clamp(position,0,current().count-1);
     const row=entry(),stamp=seconds(row.ms);
     const list=hasBaseline?[previous().rows[index],row]:[row];
     phase=MotionStory.phases(report.scene).findLast(p=>p.start<=row.ms);
-    timing.show(style,index);
+    const trace=timing.traces[style],point=reference||new MotionTrace.FramePoint(trace,index);
+    timing.show(style,index,point);
+    const origin=$('reference');
+    origin.hidden=trace===point.source;
+    if(!origin.hidden) {
+      const from=timing.traces.indexOf(point.source);
+      origin.firstElementChild.textContent='基准　'+styles[from]+'第 '+(point.index+1)+' 帧　'+
+        seconds(point.time)+'　'+point.offset(row.ms);
+      origin.lastElementChild.onclick=()=>{
+        switchStyle(from);
+        $('styles').children[from].focus({preventScroll:true});
+      };
+    }
     $('prev').disabled=index===0;
     $('next').disabled=index===current().count-1;
     $('position').textContent=(index+1)+' / '+current().count;
@@ -131,12 +141,12 @@ function openInspection({sets,layers},redraw) {
   $('engine').onchange=e=>{
     report=sets[Number(e.target.value)];
     summary();
-    show(style,index);
+    show(style,index,timing.point);
   };
   Array.from($('modes').children).forEach((button,i)=>button.onclick=()=>{
     mode=i;
     summary();
-    show(style,index);
+    show(style,index,timing.point);
   });
   $('prev').onclick=()=>select(index-1);
   $('next').onclick=()=>select(index+1);

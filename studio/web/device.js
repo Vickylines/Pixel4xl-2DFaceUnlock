@@ -10,6 +10,7 @@ class DeviceLab {
     this.hz=0;
     this.examples=JSON.parse(this.$('samples').textContent);
     const $=this.$;
+    this.plates=new FrameAlignment(editor);
     this.pair=new FramePair(()=>this.pause(),editor.save,editor.paint);
     this.graph=new FrameChart($('frame-chart'),$('zoom-axis'),at=>this.jump(at));
     for(let i=0;i<4;i++) $('send-style').add(new Option(art.label(i),i));
@@ -27,7 +28,22 @@ class DeviceLab {
       this.pause();
       $('trace-files').click();
     };
-    $('back-to-results').onclick=()=>this.present(this.selection,this.cursor);
+    $('back-to-results').onclick=()=>this.present(this.selection,this.point);
+    $('back-to-reference').onclick=$('go-reference').onclick=()=>{
+      this.change(this.traces.indexOf(this.point.source));
+      this.reveal();
+      $('frame-chart').focus({preventScroll:true});
+    };
+    $('max-gap').onclick=()=>{
+      this.present(this.traces.indexOf(this.gap.other),this.gap.point);
+      this.plates.reveal();
+    };
+    $('save-comparison').onclick=()=>{
+      this.pause();
+      const group=MotionData.comparisonOf(this.records,this.trace,this.point);
+      editor.save(new Blob([JSON.stringify(group)],{type:'application/json'}),
+        '帧对照-'+this.records.length+'份-'+this.trace.scene.end+'ms.json');
+    };
     $('read-examples').onclick=()=>{
       try { this.append(this.examples.map(v=>this.sample(v))); }
       catch(error) { editor.toast(error.message); }
@@ -36,7 +52,7 @@ class DeviceLab {
     $('pick-trace').onchange=e=>this.change(Number(e.target.value));
     $('pick-budget').onchange=e=>{
       this.hz=Number(e.target.value);
-      this.present(this.selection,this.cursor);
+      this.present(this.selection,this.point,this.graph.zoom,this.graph.anchor);
     };
     $('edit-clip').onclick=()=>this.edit(this.trace.scene,this.trace.style,this.time);
     $('download-csv').onclick=()=>{
@@ -105,7 +121,7 @@ class DeviceLab {
     try {
       const data=await MotionData.open(files,this.editor.ready);
       if(this.pending!==request || !this.editor.canOpen()) return;
-      if(data.traces) this.append(data.traces);
+      if(data.traces) this.append(data.traces,data.selection,data.point);
       else this.edit(data.scene,data.style,data.scene.success);
     } catch(error) {
       if(this.pending===request) this.editor.toast(error.message);
@@ -122,7 +138,7 @@ class DeviceLab {
   enter() {
     this.snapshot();
     if(this.trace && MotionData.key(this.trace.scene)===MotionData.key(this.previous.scene))
-      this.present(this.selection,this.cursor);
+      this.present(this.selection,this.point);
     else this.handoff();
   }
 
@@ -151,6 +167,7 @@ class DeviceLab {
     $('device-stamp').hidden=!open;
     $('profile').hidden=$('frame-details').hidden=!inspect;
     this.pair.attach(inspect);
+    if(!inspect) this.plates.clear();
     $('device').setAttribute('aria-expanded',open);
     $('device').querySelector('use').setAttribute('href',open?'#back':'#handset');
     $('device').querySelector('span').textContent=open?'返回编辑':'手机实测';
@@ -188,10 +205,10 @@ class DeviceLab {
     this.backup=null;
   }
 
-  append(incoming) {
+  append(incoming,selection=0,point) {
     const list=this.traces.slice();
     const bytes=list.map(t=>JSON.stringify(MotionData.documentOf(t)));
-    let next;
+    const indices=[];
     for(const trace of incoming) {
       const id=JSON.stringify(MotionData.documentOf(trace));
       let index=bytes.indexOf(id);
@@ -200,12 +217,13 @@ class DeviceLab {
         list.push(trace);
         bytes.push(id);
       }
-      next??=index;
+      indices.push(index);
     }
     if(list.length>MotionTrace.maxFiles) throw Error('最多保留八份记录，请先移除其他记录');
     this.snapshot();
     this.traces=list;
-    this.present(next);
+    const mapped=point && new MotionTrace.FramePoint(list[indices[incoming.indexOf(point.source)]],point.index);
+    this.present(indices[selection],mapped);
     this.reveal();
   }
 
@@ -220,6 +238,8 @@ class DeviceLab {
     else {
       this.selection=0;
       this.cursor=0;
+      this.point=this.records=this.gap=this.gapSource=null;
+      this.plates.clear();
       this.graph.trace=null;
       this.graph.data=this.graph.axis=this.graph.y=this.stats=this.currentPhase=null;
       this.$('pick-trace').replaceChildren();
@@ -233,16 +253,16 @@ class DeviceLab {
   change(next) {
     const trace=this.traces[next];
     const aligned=MotionData.key(this.trace.scene)===MotionData.key(trace.scene);
-    this.present(next,aligned?MotionTrace.nearest(trace.positions,this.time):trace.peak);
+    this.present(next,aligned?this.point:null);
   }
 
-  present(index,cursor,zoom,anchor) {
+  present(index,point,zoom,anchor) {
     this.pause();
     this.mode(true,true);
     this.selection=index;
     const trace=this.trace;
     const key=MotionData.key(trace.scene);
-    this.cursor=cursor??trace.peak;
+    this.cursor=point?point.match(trace):trace.peak;
     this.stats=MotionData.analyze(trace,this.hz);
     this.group=[];
     const choices=this.$('pick-trace');
@@ -253,6 +273,9 @@ class DeviceLab {
         (other.scene.end/1000).toFixed(3)+' s',i));
       if(MotionData.key(other.scene)===key) this.group.push(i);
     });
+    this.records=this.group.map(i=>this.traces[i]);
+    this.gapSource=this.gap=null;
+    this.$('alignment').hidden=this.$('save-comparison').hidden=this.records.length<2;
     choices.value=index;
     this.$('pick-budget').value=this.hz;
     this.overview();
@@ -260,7 +283,7 @@ class DeviceLab {
     if(trace.frames.length===1) this.pair.choose(0);
     this.editor.show(trace.scene,this.time,trace.style);
     this.graph.load(trace,this.stats,this.cursor,zoom,anchor);
-    this.select(this.cursor);
+    this.select(this.cursor,point);
   }
 
   // Only a validated source record, never file names or computed results,
@@ -270,6 +293,7 @@ class DeviceLab {
     return {
       items:this.traces.map(t=>t.sample?t.style:MotionData.documentOf(t)),
       selection:this.selection,cursor:this.cursor,hz:this.hz,zoom:this.graph.zoom,
+      ...MotionData.referenceOf(this.traces,this.point),
       comparison:this.pair.mode,divider:this.pair.split.valueAsNumber,anchor:this.graph.anchor
     };
   }
@@ -284,7 +308,10 @@ class DeviceLab {
     this.hz=report.hz;
     this.pair.choose(report.comparison??0);
     this.pair.divide(report.divider??50);
-    this.present(report.selection,report.cursor,report.zoom,report.anchor);
+    const point=report.referenceRecord===undefined?
+      new MotionTrace.FramePoint(traces[report.selection],report.cursor):MotionData.referenceFrom(traces,report);
+    this.present(report.selection,point,report.zoom,report.anchor);
+    if(this.trace!==point.source) this.plates.lead();
   }
 
   value(id,ns,unit='ms') {
@@ -373,8 +400,28 @@ class DeviceLab {
     });
   }
 
-  select(i) {
+  alignment() {
+    if(this.records.length<2) return;
+    const $=this.$,{source,index,time}=this.point;
+    if(source!==this.gapSource) {
+      this.gapSource=source;
+      this.gap=MotionData.widestGap(this.records,source);
+      $('max-gap').textContent=this.gap?'最大偏差 '+this.gap.distance+' ms':'采样时刻一致';
+    }
+    const own=source===this.trace;
+    $('reference-name').textContent='基准　'+(this.traces.indexOf(source)+1)+' '+art.label(source.style)+
+      ' 第 '+(index+1)+' 帧　'+(time/1000).toFixed(3)+' s';
+    $('sample-skew').textContent=own?'':this.point.offset(this.time);
+    $('sample-skew').classList.toggle('over',time!==this.time);
+    $('back-to-reference').hidden=own;
+    $('max-gap').disabled=!this.gap || (this.gap.other===this.trace && this.gap.point.index===index);
+  }
+
+  select(i,point) {
     this.cursor=i;
+    this.point=point||new MotionTrace.FramePoint(this.trace,i);
+    this.alignment();
+    this.plates.show(this.point,this.trace,i);
     const $=this.$;
     const {frames}=this.trace;
     const row=frames[i];

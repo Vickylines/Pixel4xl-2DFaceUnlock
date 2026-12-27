@@ -1,4 +1,5 @@
 import {launch,engine} from './support.mjs';
+import {testAlignment,verifyAndroidExport} from './align.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -93,13 +94,13 @@ async function fit(page,width,height) {
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const result=await page.evaluate(()=>{
     const problems=[];
-    for(const el of document.querySelectorAll('header button,#device-panel button,.comparison table,.comparison button,.trace-actions button,#frame-values dd,.chart-foot,#frame-chart')) {
+    for(const el of document.querySelectorAll('header button,#device-panel button,.comparison table,.comparison button,.trace-actions button,#frame-values dd,.chart-foot,#frame-chart,#aligned-frames button,#align-plates figure,#alignment>div')) {
       const r=el.getBoundingClientRect();
       if(!r.width) continue;
       if(r.left<0 || r.right>innerWidth+.1 || el.scrollWidth>el.clientWidth+2) problems.push(el.id||el.outerHTML.slice(0,42));
       if(el.matches('button:enabled')) {
         const target=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-        if(r.top>=0 && r.bottom<=innerHeight && (!target || !el.contains(target))) problems.push('covered '+el.id);
+        if(r.top>=0 && r.bottom<=innerHeight && (!target || !el.contains(target))) problems.push('covered '+(el.id||el.textContent)+' by '+target?.outerHTML.slice(0,100));
       }
     }
     return [document.documentElement.scrollWidth>innerWidth,problems];
@@ -107,7 +108,8 @@ async function fit(page,width,height) {
   assert.deepEqual(result,[false,[]],'width '+width+' '+JSON.stringify(result));
 }
 
-try {
+const built=await Promise.all([0,1,2,3].map(async i=>MotionData.traceFrom(await read('samples/'+i+'.json'),650)));
+async function testPlayer() {
   const p=await open();
   const $=selector=>p.locator(selector);
   const click=async selector=>$(selector).click();
@@ -262,7 +264,6 @@ try {
   await p.close();
 
   const r=await open();
-  const built=await Promise.all([0,1,2,3].map(async i=>MotionData.traceFrom(await read('samples/'+i+'.json'),650)));
   await r.locator('#device').click();
   await r.locator('#read-examples').click();
   await expectFrame(r,built[0],built[0].peak);
@@ -278,6 +279,13 @@ try {
   }
   await r.close();
   check('bundled measurements, nine widths and visible animation after a narrow-screen jump');
+}
+
+try {
+  await testPlayer();
+  const kit={open,read,file,save,fit,expectFrame,importBatch,reject,out,built,check};
+  await testAlignment(kit);
+  if(folder) await verifyAndroidExport(kit,resolve(folder,'comparison.json'));
   assert.deepEqual(errors,[]);
   assert.deepEqual(external,[]);
   check('offline and free of runtime errors');
