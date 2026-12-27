@@ -9,12 +9,25 @@
 ## 操作
 
 1. 点「扫描」暂停，切换样式，比较同一时刻的形态。
-2. 点「失败」，在提示上轻扫或点按即可重试。
+2. 点「失败」，看到「上滑重试」后轻扫或点按。默认时序在 1.800 秒失败，2.450 秒开放重试。
 3. 拖动进度条检查过渡。暂停时，时间精确到毫秒。系统关闭动画时，用「下一步」逐个查看静态反馈。
 4. 点「切换时序」选择首次成功、失败后重试，或导入[自定义时序](../studio/tests/short-retry.json)。列表按阶段着色，显示起始毫秒和总长。
-5. 点「测量帧耗时」播放一轮。点「回看这一帧」跳到对应画面，再点「查看报告」返回。取消测量会回到原来的位置。
+5. 点「测量四款」连续播放四次。每款播完后自动切到下一款，四款都完成后进入「样式对照」。点「导出整组」保存一份 JSON。
+6. 单独测量时点「测量帧耗时」。点「回看这一帧」跳到对应画面，再点「查看报告」打开报告。
 
 <img src="../assets/motion-player.png" width="260" alt="演示页，切换四种样式"> <img src="../assets/motion-scenes.png" width="260" alt="时序选择和阶段起点"> <img src="../assets/motion-frames.png" width="260" alt="窗口帧耗时、绘制、GPU 与系统预算">
+
+宽屏横放时，左侧保留预览和时间轴，右侧切换时序、阶段和样式。窄屏选中下方样式后，动画会滚回视野。
+
+![横屏暂停在 1.100 秒，切换样式可在左侧查看相同时刻的画面](../assets/motion-landscape.png)
+
+## 四款对照
+
+<img src="../assets/motion-batch.png" width="320" alt="四款窗口 P95、超时帧数和采样偏差">
+
+点一行可以查看该款样式最接近基准时刻的采样。切换样式时始终对齐最初选择的帧。点「回到基准」恢复原帧，用方向键或拖动图表选取新基准。
+
+点「最大偏差」时，程序从基准记录逐帧查找其他样式的最近采样，定位两边时间相差最大的一组。将整组 JSON 拖进实验室，就能同时查看基准帧、另一款的同刻重绘和最近采样。两边时间相同时显示两幅图。
 
 ## 设计
 
@@ -24,6 +37,8 @@ Gradle 的 `syncRenderer` 从主应用复制绘图源码到构建目录。演示
 
 `MotionClip` 保存事件和播放范围。`ClipHistory` 按时序分组，保留两份预设和最近四份自定义时序，每款样式保存最近一次完整测量。屏幕旋转保留报告和当前帧，应用进程重建从小型参数表恢复时序。
 
+`MeasurementRun` 从当前样式开始轮测。每款先绘制初始画面，再订阅窗口帧指标。四份记录一起写入本次会话。中途取消、切到后台或旋转屏幕会结束本次测量，保留原来的样式、位置和完整记录。
+
 ## 阅读帧报告
 
 测量覆盖整个演示窗口。每次绘制动画时，`MotionStage` 记录动画位置和 [View.getDrawingTime()](https://developer.android.com/reference/android/view/View#getDrawingTime())。`WindowSampler` 在主线程接收 [FrameMetrics](https://developer.android.com/reference/android/view/FrameMetrics)，将实际 `VSYNC_TIMESTAMP` 换算为毫秒，按相同时间戳匹配绘制。采集时只写入数字数组，结束后才排序和计算分位数。
@@ -31,9 +46,9 @@ Gradle 的 `syncRenderer` 从主应用复制绘图源码到构建目录。演示
 - 蓝色柱表示窗口总耗时。Android 12 起，白线显示各帧的系统时间预算，橙色柱表示总耗时达到或超过该预算。绘制与 GPU 耗时各自列出。
 - P95 取排序后的第 `ceil(0.95 × 样本数)` 项。系统[丢弃的回调报告](https://developer.android.com/reference/android/view/Window.OnFrameMetricsAvailableListener)和缺少匹配报告的绘制次数分别统计。
 - 在「分段耗时」里点选阶段，回到这段时间最慢的一帧。点「下一处超时」按采样顺序循环查看超预算帧。相邻采样共用同一像素列时，图上同时保留窗口峰值和超预算峰值。
-- 同一时序测过多款动画后，可以点选另一款样式。报告会显示最接近当前动画时刻的采样。
+- 在同一设备和显示设置下重复几轮，再比较各款的耗时分布。采样偏差反映两轮测量的时间间隔，P95 反映整段的窗口耗时。
 
-点「导出记录」，在系统文件选择器中保存 JSON。文件包含相对时间、样式、系统 API 级别和计数。自定义时序同时保留事件时刻。详见[文件格式](inspection/README.md)。
+点「导出记录」保存当前样式，点「导出整组」保存同一时序的全部测量结果。文件包含相对时间、样式、系统 API 级别和计数。自定义时序同时保留事件时刻。详见[文件格式](inspection/README.md)。
 
 ## 构建与验证
 
@@ -62,10 +77,11 @@ adb shell am instrument -w com.yusd.pixel2dface.showcase.test/com.yusd.pixel2dfa
 在仓库根目录运行下列命令。将模拟器编号替换为测试设备在 `adb devices` 中的编号。
 
 ```sh
+python tools/record_motion.py --serial emulator-5554 --batch
 python tools/record_motion.py --serial emulator-5554 --scene studio/tests/short-retry.json --reference
 ```
 
-测量、截图和四份帧记录位于 `showcase/build/scene-measurements/`。加上 `--reference` 后，插桩在四轮计时结束后按采样位置重绘透明参考图，每张图容纳 16 帧。用[画面对照工具](../studio/inspection/README.md)比较 Android 和浏览器结果。
+第一条命令运行四款连测，接着中断下一轮。脚本逐字节核对中断前后的整组文件，结果在 `showcase/build/batch-measurements/`。第二条命令输出四份独立测量、整组文件和截图到 `showcase/build/scene-measurements/`。加上 `--reference` 后，插桩在四轮计时结束后按采样位置重绘透明参考图，每张图容纳 16 帧。用[画面对照工具](../studio/inspection/README.md)比较 Android 和浏览器结果。
 
 ## 在浏览器逐帧对比
 
@@ -78,7 +94,7 @@ python tools/record_motion.py --serial emulator-5554 --scene studio/tests/short-
 打开「逐帧分析」后，可以用两种方法查找过渡中的关键画面。
 
 1. 在「画面变化」里选中面容光环，点「最大变化」和「标出变化」。这一组录制会停在 3.800 秒。金色区域表示与前一帧相比，红、绿、蓝任一通道变化至少 8 级的像素。首帧作为起点。
-2. 在「窗口耗时」里点「最慢帧」，或拖入 1 至 8 份默认重试时序的记录。方向键逐条查看。画面选取最近的录制帧，CSV 保留两种时间。其他时序在[实验室](../studio/README.md)里按原始毫秒位置重绘。
+2. 在「窗口耗时」里点「最慢帧」，或拖入默认重试时序的整组文件或 1 至 8 份单独记录。方向键逐条查看。画面选取最近的录制帧，CSV 保留两种时间。其他时序在[实验室](../studio/README.md)里按原始毫秒位置重绘。
 
 ![标出四种样式的变化，右侧曲线共用时间刻度](../assets/motion-analysis.png)
 
