@@ -1,33 +1,61 @@
 # 锁屏动画实验室
 
-[下载离线演示](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/codex/portfolio-20261226/studio/docs/Pixel-Motion-Studio.zip)　[查看测量数据](docs/measurements.json)　[手机上的布局](docs/phone.png)
+[下载离线演示](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/codex/portfolio-20261226/studio/docs/Pixel-Motion-Studio.zip)　[安装 Android 演示](../showcase/README.md)　[查看画面对照](inspection/README.md)
 
-解压后打开 `pixel-motion.html`。动画使用本地模拟事件，所有操作都在浏览器里完成。把演示嵌入作品集时，收起预览区会暂停播放。展开后可从原来的画面继续。
+解压后双击 `pixel-motion.html`，调整失败、重试和成功的时刻。打开 `pixel-motion-check.html`，浏览器会按 Android 记录的 216 个时刻，重绘轻锁阴影修复前后的画面。两个文件都可离线使用。
 
 ![四款同步播放，时间轴可单独调整失败、重试和成功](../assets/motion-studio.png)
 
-## 先试一次
+## 调整重试时刻
 
-选「失败后重试」，把绿色的「成功」标记拖到紫色的「重试」上，两件事会同时发生。展开「成功动画时长」，把间隔从 0 调到 580 毫秒。灵动岛需要先完成入场，这段等待随间隔增加而缩短。面容光环和轻锁始终分别用 670 和 430 毫秒。
+选「失败后重试」，把绿色的「成功」标记拖到紫色的「重试」上。展开「成功动画时长」，把间隔从 0 调到 580 毫秒。灵动岛需要先完成入场，收到成功信号越晚，剩下的等待就越短。面容光环和轻锁的成功动画分别持续 670 和 430 毫秒。
 
-再把间隔拖过 1.32 秒。聚焦刚好开始下一轮转动，因此确认动画会变长。选 0.25 倍速播放，点画面放大，可以看到它如何从当前角度接上对勾。
+再把间隔拖过 1.32 秒。聚焦刚好开始下一轮转动，确认动画反而会变长。选 0.25 倍速，点画面放大，观察它如何从当前角度接上对勾。
 
-## 录制和分享
+点「手动录制」可以亲自触发失败、上滑重试和成功。每段最多保留 12 秒。用方向键调整标记，每次移动 10 毫秒，按住 Shift 每次移动 100 毫秒。按空格播放或暂停，数字键 1 至 4 放大单款，按 0 返回同屏。
 
-1. 点「手动录制」，选「失败」。提示出现后，在画面上滑动或点「重试」，最后点「成功」。每段操作最多保留 12 秒。
-2. 拖动标记调整事件。方向键每次调 10 毫秒，配合 Shift 每次调 100 毫秒。时间轴末端为收尾动画自动延长。
-3. 点「保存演示」生成可编辑的 HTML。重新打开时会保留时间、视图、速度和循环设置。
-4. 点「导出画面」保存截图或生成循环动图。动图支持每秒采样 15 或 30 帧，按当前速度播放，暂停的画面用作静态封面。
+点「保存演示」生成可编辑的 HTML，也可导出截图或循环动图。动图支持每秒 15 或 30 帧，速度与当前播放设置一致。系统开启减少动态效果时，页面先显示静止画面。
 
-系统开启减少动态效果时，页面先显示静态画面。按空格可播放或暂停，左右键按每秒 30 帧步进。数字键 1 至 4 放大单款，按 0 返回同屏。
+## 在手机上测一遍
 
-## 从 Android 到浏览器
+1. 点「手机实测」，选样式，导出[时序文件](tests/short-retry.json)。直接体验可点「体验模拟器样本」。
+2. 在 [Android 演示](../showcase/README.md)中点「切换时序」，导入文件。点「测量帧耗时」，播放结束后导出记录。
+3. 把记录拖回实验室。选「最慢帧」或点选一个阶段，查看当时的动画、窗口耗时与系统预算。按方向键逐帧查看。
+4. 选「前后分屏」拖动分界线，或选「高亮变化」查看变化区域。点「保存报告」，收件人打开网页就能回到这次采样，导出 CSV 或重新编辑时序。
 
-[文件清单](../showcase/renderer.list)限定了绘图源码。Android 演示和浏览器共用 `DemoTimeline`，从事件时间推导扫描相位和结果进度。浏览器使用其中 21 个 Java 绘图类，[TeaVM](https://teavm.org/docs/tooling/gradle.html) 编译时将绘图接口接到 [Canvas 2D 适配层](web/canvas.js)。手动录制只记下事件时刻。时间轴回拖和再次播放使用同一套计算。
+![在轻锁第 145 帧查看耗时、阶段统计和同一时序的四款动画](../assets/motion-measurement.png)
 
-光环的点阵可直接采样四边形。灵动岛的多层轨迹先在同一个缓冲区混合，再上传变化的矩形。导出 [APNG](https://www.w3.org/TR/png-3/) 时先写入独立封面和完整首帧，其余帧只记录变化范围，原样保留的像素用透明值表示。取消导出会释放预览资源。
+同一时序最多比较八份记录，跨样式时按动画时刻对齐。横轴可放大到一秒。模拟 60、90、120 Hz 时，统计按所选刷新率计算，系统给出的原始预算单独保留。文件结构见[时序与帧记录](../showcase/inspection/README.md)。
 
-### 复现与测量
+相邻帧对照使用 372 × 258 的透明画布。预乘透明度后，任一颜色通道或透明度相差至少 12 级的像素以橙色标出。[跨平台对照](inspection/README.md)比较同一时刻的 Android 与浏览器画面。
+
+## 绘制与导出
+
+Android 和浏览器共用 `DemoTimeline`，从事件时间计算扫描相位和结果进度。[TeaVM](https://teavm.org/docs/tooling/gradle.html) 将[清单](../showcase/renderer.list)中的 21 个 Java 绘图类编译到浏览器，绘图调用由 [Canvas 2D 适配层](web/canvas.js)执行。
+
+光环的点阵直接采样四边形。灵动岛的多层轨迹先在同一个缓冲区混合，再上传变化的矩形。每款保留上一幅画面，[绘图输入](web/raster.js)相同时只更新时间。默认 7.1 秒四格动画每秒采样 30 次，852 次绘图请求中实际重绘 639 次，减少 25%。
+
+导出 [APNG](https://www.w3.org/TR/png-3/) 时单独保存封面和完整首帧，其余帧只记录变化范围。最后一帧的显示时长按剩余时间计算。4.880 秒样例按每秒 15 帧采样，导出 73 帧和一张封面，半速播放时长为 9.760 秒。
+
+## 画面与性能
+
+默认时序以 Android 15 模拟器的 213 张四格画面为参考，每格 680 × 488。任一 RGB 通道与背景相差至少 24 级的像素算前景。按样式累加交集和并集像素数，再计算交并比。通道误差是并集区域内 RGB 各通道的平均绝对差，范围为 0 到 255。
+
+| 样式 | Chrome 交并比 | 通道误差 | WebKit 交并比 | 通道误差 |
+| --- | ---: | ---: | ---: | ---: |
+| 面容光环 | 99.617% | 0.824 | 99.839% | 0.630 |
+| 灵动岛 | 99.903% | 0.508 | 99.990% | 1.003 |
+| 聚焦 | 99.781% | 0.603 | 99.907% | 0.413 |
+| 轻锁 | 99.509% | 2.235 | 99.826% | 1.869 |
+
+在 Windows 上比较四块画布同屏绘制的耗时。两种实现各预热一轮，再交替测五轮，每轮取 213 个时刻。每个时刻都强制重绘四款。下表统计浏览器绘图调用耗时，单位为毫秒。完整版本与各款分项见[测量记录](docs/measurements.json)。
+
+| 环境 | 逐次传输中位数 | 批量绘制中位数 | 逐次传输 P95 | 批量绘制 P95 |
+| --- | ---: | ---: | ---: | ---: |
+| Chrome 159 | 2.4 | 1.8 | 10.0 | 5.8 |
+| WebKit 26.6 | 37 | 20 | 139 | 60 |
+
+## 构建与复测
 
 在本目录使用 JDK 17、Node.js 24、Python 3 和 Chrome。Windows 下将 `../gradlew` 换成 `..\gradlew.bat`。
 
@@ -35,33 +63,26 @@
 ../gradlew -p . generateJavaScript motionReference
 npm ci --prefix ../tools/playback --ignore-scripts --no-fund --no-audit
 node build.mjs
-node --test tests/scenario.test.mjs tests/apng.test.mjs
+node inspection/case.mjs
+node --test tests/*.test.mjs
 node tests/timeline.mjs
 node tests/studio.mjs
+node tests/export-scene.mjs
+node tests/device.mjs
+node tests/pair.mjs
+node tests/reuse.mjs
 node tests/movie.mjs
+node tests/movie.mjs --scene
+node tests/case.mjs
 node tests/benchmark.mjs --compare
 python package.py
 ```
 
-[构建流程](../.github/workflows/showcase.yml) 在 API 35 上另行运行 `node tests/android.mjs`。本地先依照 [Android 演示](../showcase/README.md) 导出默认字号的 213 张原画，再执行该命令。可用环境变量 `ENGINE=webkit` 切换到 Playwright 的 WebKit。
+JVM 和浏览器逐项比较 74,340 组状态。复用画面的测试另取 1,064 帧与独立重绘逐像素比较。动图测试解码封面与每一帧，核对合成后的 RGBA 和总时长。
 
-- JVM 和浏览器逐项比较 74,340 组状态，包含提前结束、同刻触发、倒序和静态反馈。
-- 浏览器测试覆盖 320 到 1440 像素的五档宽度，实际完成录制、导出和重新打开。动图测试解码封面和全部 213 帧，将逐帧合成后的 RGBA 与独立绘制结果比对。
-- 画面对照以任一颜色通道与背景相差至少 24 的像素为前景。每款合并 213 帧，取两个前景的交集像素数除以并集像素数。色差是在并集上统计的 RGB 通道平均绝对误差，单通道范围 0 至 255。
+[构建流程](../.github/workflows/showcase.yml)还会在 Android 模拟器上采集画面。按[固定回放说明](../showcase/README.md#在浏览器逐帧对比)导出 213 张四格原图后，运行 `node tests/android.mjs`。要用 WebKit 复测，先在 `tools/playback` 安装 Playwright 的 WebKit，设置环境变量 `ENGINE=webkit`。
 
-| 样式 | Chrome 前景重合率 | 通道误差 | WebKit 前景重合率 | 通道误差 |
-| --- | ---: | ---: | ---: | ---: |
-| 面容光环 | 99.62% | 0.824 | 99.84% | 0.630 |
-| 灵动岛 | 99.90% | 0.508 | 99.99% | 1.003 |
-| 聚焦 | 99.78% | 0.603 | 99.91% | 0.413 |
-| 轻锁 | 99.50% | 2.243 | 99.80% | 1.892 |
-
-在 Windows 上以四个 680 × 488 画布同屏绘制，每组先预热一轮，再交替测五轮，每轮取 213 个时间点。下表为四款合计的绘图调用耗时，单位为毫秒。浏览器版本与分项数据见[测量记录](docs/measurements.json)。Android 窗口帧耗时由[独立演示](../showcase/README.md)采集。
-
-| 环境 | 逐次传输中位数 | 合并传输中位数 | 逐次传输 P95 | 合并传输 P95 |
-| --- | ---: | ---: | ---: | ---: |
-| Chrome 159 | 3.0 | 2.1 | 10.8 | 9.8 |
-| WebKit 26.6 | 52 | 20 | 174 | 47 |
+[手机布局](docs/phone.png)　[轻锁复测界面](docs/check-phone.png)　[自定义时序的画面对照数据](docs/scene-comparison.json)
 
 ## 许可
 

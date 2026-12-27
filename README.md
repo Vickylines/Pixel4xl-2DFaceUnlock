@@ -16,17 +16,23 @@
 
 ### 在浏览器中调整动画
 
-[下载锁屏动画实验室](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/codex/portfolio-20261226/studio/docs/Pixel-Motion-Studio.zip)　[查看原理和测量数据](studio/README.md)
+[下载离线演示](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/codex/portfolio-20261226/studio/docs/Pixel-Motion-Studio.zip)　[调整动画时序](studio/README.md)　[复测轻锁阴影](studio/inspection/README.md)
 
-解压后打开 `pixel-motion.html`。拖动失败、重试和成功标记，比较四款动画如何衔接。也可以手动录制一次上滑重试，保存为可编辑网页或循环动图。实验室直接运行由项目 Java 绘图代码编译而成的脚本，支持离线使用。
+解压后打开 `pixel-motion.html`，把「成功」标记拖到「重试」旁边，观察四款动画如何从扫描接上成功反馈。可以手动录制上滑重试，导出时序、可编辑网页或循环动图。
 
 ![锁屏动画实验室中的同步预览和事件时间轴](assets/motion-studio.png)
 
+打开 `pixel-motion-check.html`，浏览器会按 Android 记录的 216 个时刻重绘轻锁。点「查看 3.200 秒」，橙色标出原版阴影少画的像素。切换到「窗口耗时」，可以查看同一帧的绘制、GPU 和系统预算。
+
+![第 145 帧的 Android 参考图、原版阴影和修复结果](assets/motion-shadow.png)
+
 ### 在普通手机上体验
 
-[独立演示](showcase/README.md) 支持 Android 10 及以上版本。点「失败」，在画面上轻轻上滑即可重试。拖动时间轴，再切换样式，可以比较同一时刻的四种反馈。演示用本地模拟事件驱动主应用的绘图代码，权限列表为空。点「测量帧耗时」可以定位播放过程中最慢的一帧。
+[独立演示](showcase/README.md)支持 Android 10 及以上版本。它用模拟事件驱动项目的绘图代码，权限列表为空。点「失败」后在画面上轻扫即可重试。
 
-[浏览器对比页](showcase/README.md#在浏览器逐帧对比) 使用同一时间轴上的 213 帧 Android 录制画面。打开「逐帧分析」，可标出相邻画面变化的像素，或拖入手机导出的 JSON，对照样式、时间和窗口耗时。
+点「切换时序」导入浏览器录制的事件，测量一轮后点选阶段定位最慢帧。将手机导出的 JSON 拖回实验室，能按实测时刻逐帧查看变化、比较多款样式并保存离线报告。
+
+[固定录制回放](showcase/README.md#在浏览器逐帧对比)使用 Android 模拟器录制的 213 张四格画面，支持双款对比、逐帧分析和窗口耗时对照。
 
 ![四种样式在 3.800 秒的变化区域，金色标出了与前一帧不同的像素](assets/motion-analysis.png)
 
