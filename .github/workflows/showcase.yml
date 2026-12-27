@@ -23,16 +23,18 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     name: Capture and inspect on API ${{ matrix.api }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         include:
           - api: 29
             options: '--compact'
+            scene: studio/tests/short-retry.json
             gpu: swiftshader
           - api: 35
             options: ''
+            scene: studio/reports/chromium/scene.json --reference
             gpu: lavapipe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,6 +48,22 @@ jobs:
       - name: Build the isolated player and instrumentation
         run: |
           ./gradlew :showcase:testDebugUnitTest :showcase:lintRelease :showcase:assembleDebug :showcase:assembleDebugAndroidTest :showcase:assembleRelease
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.api == 35
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Record and retime a scene in the offline editor
+        if: matrix.api == 35
+        working-directory: studio
+        run: |
+          ../gradlew -p . generateJavaScript motionReference
+          npm ci --prefix ../tools/playback --ignore-scripts --no-fund --no-audit
+          node build.mjs
+          node --test tests/*.test.mjs
+          node inspection/case.mjs
+          node tests/case.mjs
+          node tests/export-scene.mjs
       - name: Give the runner access to hardware acceleration
         run: sudo setfacl -m "u:$USER:rw" /dev/kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -61,16 +79,11 @@ jobs:
             adb -s emulator-5554 install -r showcase/build/outputs/apk/androidTest/debug/showcase-debug-androidTest.apk
             python3 tools/record_motion.py --serial emulator-5554 ${{ matrix.options }}
             python3 tools/record_motion.py --serial emulator-5554 --measure-only ${{ matrix.options }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.api == 35
-        with:
-          node-version: '24'
-          package-manager-cache: false
+            python3 tools/record_motion.py --serial emulator-5554 --scene ${{ matrix.scene }} ${{ matrix.options }}
       - name: Compress the recording and compare every pixel
         if: matrix.api == 35
         working-directory: tools/playback
         run: |
-          npm ci --ignore-scripts --no-fund --no-audit
           npm run compact
           npm test -- ../../showcase/build/motion-compact.html
           mkdir -p ../../showcase/build/demo
@@ -80,15 +93,20 @@ jobs:
         if: matrix.api == 35
         working-directory: studio
         run: |
-          ../gradlew -p . generateJavaScript motionReference
-          node build.mjs
-          node --test tests/scenario.test.mjs tests/apng.test.mjs
           node tests/timeline.mjs
           node tests/studio.mjs
+          node tests/device.mjs ../showcase/build/scene-measurements
+          node tests/pair.mjs
+          node tests/reuse.mjs
           node tests/movie.mjs
+          node tests/movie.mjs --scene
           node tests/android.mjs
+          node tests/atlas.mjs
+          node inspection/pack.mjs
+          node tests/inspection.mjs
           python3 package.py
-          cp build/pixel-motion.html reports/chromium/animation.png ../showcase/build/demo/
+          cp build/pixel-motion*.html reports/chromium/animation.png reports/inspection.html ../showcase/build/demo/
+          cp reports/chromium/scene.json reports/chromium/device/measurement.html ../showcase/build/demo/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.api == 35
         with:
@@ -102,11 +120,75 @@ jobs:
           name: Frame-checks-API-${{ matrix.api }}
           path: |
             studio/reports/android-chromium.json
+            studio/reports/scene-comparison.json
+            studio/reports/atlas-chromium.json
+            studio/reports/chromium/scene.json
+            studio/reports/chromium/reuse.json
+            studio/reports/chromium/comparison/
+            studio/reports/chromium/inspection/
+            studio/reports/chromium/check/
+            studio/reports/chromium/device/measurement.html
+            showcase/build/scene-measurements/*.json
+            showcase/build/scene-measurements/*.png
+            showcase/build/scene-measurements/checks.txt
             studio/reports/chromium/workbench.png
             studio/reports/chromium/phone.png
             showcase/build/measurements
             showcase/build/motion.html
             showcase/build/test-results/testDebugUnitTest/*.xml
             showcase/build/reports/lint-results-release.*
+          if-no-files-found: ignore
+          retention-days: 14
+
+  webkit:
+    name: Replay the Android reference in WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      ENGINE: webkit
+    defaults:
+      run:
+        working-directory: studio
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Compile the shared artwork and prepare WebKit
+        run: |
+          ../gradlew -p . generateJavaScript motionReference
+          npm ci --prefix ../tools/playback --ignore-scripts --no-fund --no-audit
+          ../tools/playback/node_modules/.bin/playwright install --with-deps webkit
+          node build.mjs
+          node inspection/case.mjs
+      - name: Check native reference pixels, timing, editing and animation export
+        run: |
+          node tests/case.mjs
+          node tests/timeline.mjs
+          node tests/studio.mjs
+          node tests/export-scene.mjs
+          node tests/device.mjs
+          node tests/pair.mjs
+          node tests/reuse.mjs
+          node tests/movie.mjs
+          node tests/movie.mjs --scene
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Motion-WebKit
+          path: |
+            studio/reports/webkit/check/
+            studio/reports/webkit/comparison/
+            studio/reports/webkit/reuse.json
+            studio/reports/webkit/scene.json
+            studio/reports/webkit/phone.png
           if-no-files-found: ignore
           retention-days: 14
