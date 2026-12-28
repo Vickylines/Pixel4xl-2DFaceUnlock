@@ -75,6 +75,7 @@ public final class ShowcaseInspection extends Instrumentation {
             activity = (ShowcaseActivity) startActivitySync(new Intent(getTargetContext(), ShowcaseActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
+            new FrameInspection(this, activity).checkRepeatedTimes();
             tap("step-0");
             int time = position();
             if (ValueAnimator.areAnimatorsEnabled()) {

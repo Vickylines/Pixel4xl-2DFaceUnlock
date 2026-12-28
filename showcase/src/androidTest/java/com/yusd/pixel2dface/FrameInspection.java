@@ -14,6 +14,33 @@ import org.json.JSONObject;
 final class FrameInspection extends ReportDriver {
     FrameInspection(Instrumentation test, ShowcaseActivity activity) { super(test, activity); }
 
+    void checkRepeatedTimes() throws Exception {
+        onUi(() -> {
+            FrameTrace.Collector capture = new FrameTrace.Collector(5, 35);
+            int[] times = {0, 0, 17, 17, 34};
+            for (int i = 0; i < times.length; i++) {
+                long tick = 3400L + i * 17L;
+                capture.drawing(tick, times[i]);
+                capture.metrics(tick * 1_000_000L, 1600L + i, -1, 12, -1, 0);
+            }
+            FrameTrace trace = capture.finish();
+            int[] selected = {-1};
+            FramePlot plot = new FramePlot(activity, trace, index -> selected[0] = index);
+            int action = AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId();
+            Bundle data = new Bundle();
+            for (int start : new int[]{1, 3}) {
+                selected[0] = start;
+                plot.select(start, "选定帧");
+                data.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, times[start]);
+                boolean handled = plot.performAccessibilityAction(action, data);
+                check(selected[0] == start - 1 && handled, "seek to first duplicate at " + times[start] + " ms");
+            }
+            data.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 33);
+            check(plot.performAccessibilityAction(action, data) && selected[0] == 4, "seek to nearest frame");
+            return null;
+        });
+    }
+
     String run(MotionClip clip, boolean samples) throws Exception {
         if (!ValueAnimator.areAnimatorsEnabled()) {
             check(!onUi(() -> find("measure").isEnabled()), "static motion sampling control");

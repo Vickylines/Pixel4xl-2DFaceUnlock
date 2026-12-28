@@ -7,7 +7,9 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
+import android.os.Bundle;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.SeekBar;
 import java.util.function.IntConsumer;
 
@@ -39,6 +41,20 @@ final class FramePlot extends SeekBar {
         setBackgroundColor(0);
         setThumb(null);
         setTag("frame-plot");
+        setAccessibilityDelegate(new AccessibilityDelegate() {
+            @Override public boolean performAccessibilityAction(View view, int action, Bundle args) {
+                // SeekBar suppresses callbacks when the millisecond value is
+                // unchanged. A time seek still picks the first of equal frames.
+                if (action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId()
+                        && isEnabled() && args != null && selected > 0
+                        && trace.frames[selected-1].position == getProgress()
+                        && args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, -1) == getProgress()) {
+                    choose.accept(trace.nearest(getProgress()));
+                    return true;
+                }
+                return super.performAccessibilityAction(view, action, args);
+            }
+        });
         setOnSeekBarChangeListener(new OnSeekBarChangeListener() {
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) { choose.accept(selected); }
