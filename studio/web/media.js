@@ -1,7 +1,7 @@
 function mediaExporter(gallery,save,ready) {
   const dialog=document.querySelector('#output');
   const $=selector=>dialog.querySelector(selector);
-  let frame,scene,at,times,rate,controller,download,onExit;
+  let frame,scene,at,times,rate,columns,controller,download,onExit;
   function show(mode) {
     for(const name of ['prepare','rendering','rendered']) $('#'+name).hidden=mode!==name;
   }
@@ -20,10 +20,9 @@ function mediaExporter(gallery,save,ready) {
     $('#print-info').textContent='截图 '+(frame.width*2)+' × '+(frame.height*2)+'，'+
       (plan?'封面 ':'')+(at/1000).toFixed(3)+' 秒';
     $('#spec').textContent=plan?'动图 '+frame.width+' × '+frame.height+'，'+(times.length-1)+
-      ' 帧，'+rate+' 倍速下播放 '+(scene.end/1000/rate).toFixed(3)+' 秒。':
-      '完成录制后可以生成循环动图。';
+      ' 帧，'+rate+' 倍速，'+(scene.end/1000/rate)+' 秒。':'完成录制后可以生成循环动图。';
   }
-  const choose=coverPicker(dialog,ready,cover);
+  const picker=coverPicker(dialog,ready,cover);
   function prepare() {
     clean();
     show('prepare');
@@ -48,7 +47,9 @@ function mediaExporter(gallery,save,ready) {
     try {
       const file=await MotionPng.encode({
         width:frame.width,height:frame.height,frame:frame.frame,
-        times,at,rate,signal,progress
+        times,at,rate,signal,progress,
+        background:MotionPng.canOverlap(navigator),
+        document:MotionData.loopDocument(scene,gallery.index,frame.cols,at,{...picker.settings(),rate})
       });
       const image=new Image();
       download=URL.createObjectURL(file);
@@ -59,7 +60,7 @@ function mediaExporter(gallery,save,ready) {
       $('#proof').replaceChildren(image);
       $('#apng').href=download;
       $('#apng').download='锁屏动画-'+scene.success+'ms.png';
-      $('#file-size').textContent='APNG 文件大小为 '+(file.size/1048576).toFixed(2)+' MB，支持循环播放。';
+      $('#file-size').textContent='APNG 动图 '+(file.size/1e6).toFixed(2)+' MB。保存后拖回实验室，即可继续编辑。';
       show('rendered');
       $('#apng').focus();
     } catch(error) {
@@ -82,15 +83,21 @@ function mediaExporter(gallery,save,ready) {
     frame=null;
     onExit();
   };
-  return (value,time,speed,exit)=>{
+  function open(value,time,speed,exit) {
     scene=value;
     rate=speed;
     onExit=exit;
-    frame=gallery.sheet(scene,.5);
+    frame=gallery.sheet(scene,.5,columns);
     show('prepare');
     $('#encode').disabled=scene.success<0;
-    choose(scene,time);
+    picker.open(scene,time);
     dialog.showModal();
     dialog.scrollTop=0;
-  };
+  }
+  const settings=()=>({...picker.settings(),columns});
+  function restore(value) {
+    columns=value.columns;
+    picker.restore(value);
+  }
+  return {open,settings,restore};
 }

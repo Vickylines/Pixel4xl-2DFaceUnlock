@@ -29,10 +29,14 @@ const selection=traces.indexOf(other),cursor=point.match(other);
 const report={items:traces.map(t=>t.style),selection,cursor,hz:0,zoom:false,
   ...MotionData.referenceOf(traces,point),comparison:0,divider:50};
 const start={scene:other.scene,time:other.positions[cursor],view:other.style,loop:false,speed:1,playing:false,report};
-const aligned=html.replace(/(<script id="setting"[^>]*>)[^<]*/,(_,tag)=>tag+JSON.stringify(start));
+const example=config=>html.replace(/(<script id="setting"[^>]*>)[^<]*/,(_,tag)=>tag+JSON.stringify(config));
+const pulse={failure:1150,retry:1920,success:1928,horizon:4880,end:4880};
+const sampling={scene:pulse,time:pulse.success,view:2,speed:.5,loop:true,playing:false,
+  output:{fps:15,aligned:false,columns:1}};
 const files={
   'pixel-motion.html':html,
-  'pixel-motion-alignment.html':aligned,
+  'pixel-motion-alignment.html':example(start),
+  'pixel-motion-sampling.html':example(sampling),
   'retry-scene.json':JSON.stringify(MotionData.documentFor(focus.scene,focus.style))+'\n',
   'retry-comparison.json':JSON.stringify(MotionData.comparisonOf(traces,other,point))+'\n'
 };

@@ -23,6 +23,19 @@ globalThis.MotionData=(()=>{
       throw Error('请选择动画实验室导出的时序 JSON');
     return {scene:decodeCues(v,ready),style:ids.indexOf(v.style)};
   }
+  function loopDocument(scene,style,columns,coverMs,{fps,aligned,rate}) {
+    return {format:'motion-loop',version:1,...cues(scene),style:style===-1?-1:ids[style],
+      columns,coverMs,fps,aligned,rate};
+  }
+  function loopFrom(v,ready) {
+    if(v?.format!=='motion-loop' || v.version!==1) throw Error('请选择动画实验室导出的原始动图');
+    const {style,columns,coverMs:time,fps,aligned,rate}=v;
+    const scene=decodeCues(v,ready);
+    const layout=style===-1?columns===2 || columns===4:columns===1 && ids.includes(style);
+    if(!layout || ![15,30].includes(fps) || typeof aligned!=='boolean' || ![.25,.5,1,2].includes(rate)
+        || !Number.isSafeInteger(time) || time<0 || time>scene.end) throw Error('请检查动图的画面和采样设置');
+    return {scene,style:ids.indexOf(style),time,speed:rate,output:{fps,aligned,columns}};
+  }
   const traceFrom=(v,ready)=>MotionTrace.read(v,'',row=>row.version===1?repeat():decodeCues(row,ready));
   function documentOf(trace) {
     const {api,style,frames,drawings,droppedReports,scene}=trace;
@@ -57,6 +70,11 @@ globalThis.MotionData=(()=>{
   }
   async function open(files,ready) {
     if(!files.length || files.length>maxFiles) throw Error('一次可以打开一份时序或最多八份帧记录');
+    const artwork=files.find(file=>/\.(?:a?png)$/i.test(file.name) || /^image\/a?png$/.test(file.type));
+    if(artwork) {
+      if(files.length!==1) throw Error('请单独打开一份动图');
+      return loopFrom(await MotionPng.readSettings(artwork),ready);
+    }
     const traces=[];
     for(const file of files) {
       if(file.size>maxFiles*maxFileBytes) throw Error('整组记录最多 16 MB');
@@ -133,6 +151,6 @@ globalThis.MotionData=(()=>{
     return rows.map(row=>row.join(',')).join('\r\n')+'\r\n';
   }
 
-  return {rates,key,milliseconds,documentFor,sceneFrom,traceFrom,documentOf,referenceOf,referenceFrom,
+  return {rates,key,milliseconds,documentFor,sceneFrom,loopDocument,loopFrom,traceFrom,documentOf,referenceOf,referenceFrom,
     comparisonOf,widestGap,open,budget,missed,analyze,csv};
 })();

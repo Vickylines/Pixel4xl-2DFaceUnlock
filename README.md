@@ -24,6 +24,8 @@
 
 打开 `pixel-motion-alignment.html`，查看两款动画相差 168 毫秒的采样。点「回到基准帧」可恢复聚焦的第 104 帧，或导出带时间和窗口耗时的[对照图](assets/motion-alignment.png)。
 
+打开 `pixel-motion-sampling.html`，点「导出画面」和「对齐事件」。[8 毫秒的重试](studio/docs/sampling.md)出现在第 30 帧，下一帧就是成功。保存动图，再将 PNG 拖回实验室继续编辑。
+
 打开 `pixel-motion-check.html`，浏览器会按 Android 记录的 216 个时刻重绘轻锁。点「查看 3.200 秒」，橙色标出原版阴影少画的像素。切换到「窗口耗时」，可以查看同一帧的绘制、GPU 和系统预算。
 
 ![第 145 帧的 Android 参考图、原版阴影和修复结果](assets/motion-shadow.png)

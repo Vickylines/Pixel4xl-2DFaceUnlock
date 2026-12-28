@@ -24,7 +24,7 @@ class DeviceLab {
       e.target.value='';
       if(files.length) this.read(files);
     };
-    $('read-files').onclick=$('attach').onclick=()=>{
+    $('open-files').onclick=$('read-files').onclick=$('attach').onclick=()=>{
       this.pause();
       $('trace-files').click();
     };
@@ -122,7 +122,7 @@ class DeviceLab {
       const data=await MotionData.open(files,this.editor.ready);
       if(this.pending!==request || !this.editor.canOpen()) return;
       if(data.traces) this.append(data.traces,data.selection,data.point);
-      else this.edit(data.scene,data.style,data.scene.success);
+      else this.edit(data.scene,data.style,data.time??data.scene.success,data);
     } catch(error) {
       if(this.pending===request) this.editor.toast(error.message);
     }
@@ -191,11 +191,12 @@ class DeviceLab {
     if(this.inspecting) this.$('frame-chart').focus({preventScroll:true});
   }
 
-  edit(scene,view,time) {
+  edit(scene,view,time,{speed,output}={}) {
     this.snapshot();
     this.backup=this.previous;
     this.$('previous-edit').hidden=false;
-    this.leave({scene,view,time,playing:false});
+    this.$('previous-edit').querySelector('span').textContent=output?'正在编辑动图的原始时序':'正在编辑导入的时序';
+    this.leave({scene,view,time,speed,output,playing:false});
     this.reveal();
   }
 

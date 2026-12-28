@@ -9,10 +9,10 @@
         <p>用 Android 演示打开「切换时序」，导入时序文件。点「测量四款」，结束后选「导出整组」。</p>
         <div class="load-zone">
           <svg aria-hidden="true"><use href="#folder"/></svg>
-          <strong>把帧记录拖到这里</strong>
-          <p>选择整组 JSON 或最多八份帧记录。时序文件可单独打开，所有文件都留在本机。</p>
+          <strong>把帧记录或动图拖到这里</strong>
+          <p>选择一份时序、一张实验室动图或一组实测记录。一次可比较八份记录。</p>
           <div class="pick-row">
-            <button id="read-files" class="primary">选择 JSON</button>
+            <button id="read-files" class="primary">选择文件</button>
             <button id="read-examples">体验模拟器样本</button>
           </div>
         </div>
@@ -60,7 +60,7 @@
           <button id="max-gap" title="在基准记录里找到与其他记录最难对齐的一帧"></button>
         </div>
       </section>
-      <input type="file" hidden id="trace-files" accept=".json,application/json" multiple>
+      <input type="file" hidden id="trace-files" accept=".json,.png,.apng,application/json,image/png,image/apng" multiple>
     </div>
 <!-- lower -->
   <section id="frame-details" aria-label="当前帧与分段统计" hidden>
@@ -112,4 +112,4 @@
     </div>
     <p id="measurement-note"></p>
   </section>
-  <div id="drop-notice" hidden>松开打开时序或帧记录</div>
+  <div id="drop-notice" hidden>松开以打开动图、时序或帧记录</div>

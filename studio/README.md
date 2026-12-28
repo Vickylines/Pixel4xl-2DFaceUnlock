@@ -2,12 +2,13 @@
 
 [下载离线演示](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/codex/portfolio-20261226/studio/docs/Pixel-Motion-Studio.zip)　[安装 Android 演示](../showcase/README.md)　[查看画面对照](inspection/README.md)
 
-解压后可直接打开以下三个离线网页。
+解压后可直接打开以下四个离线网页。
 
 | 文件 | 体验 |
 | --- | --- |
 | `pixel-motion.html` | 调整失败、重试和成功的时刻，导出截图和动图 |
 | `pixel-motion-alignment.html` | 查看一次相差 168 毫秒的采样，切换样式后找回原帧 |
+| `pixel-motion-sampling.html` | [保留 8 毫秒的重试](docs/sampling.md)，把导出的 PNG 拖回实验室继续编辑 |
 | `pixel-motion-check.html` | 按 Android 记录的 216 个时刻重绘轻锁阴影，检查修复前后的轮廓 |
 
 ![四款同步播放，时间轴可单独调整失败、重试和成功](../assets/motion-studio.png)
@@ -20,7 +21,7 @@
 
 点「手动录制」可以亲自触发失败、上滑重试和成功。每段最多保留 12 秒。用方向键调整标记，每次移动 10 毫秒，按住 Shift 每次移动 100 毫秒。按空格播放或暂停，数字键 1 至 4 放大单款，按 0 返回同屏。
 
-点「保存演示」生成可编辑的 HTML，也可导出截图或循环动图。动图支持每秒 15 或 30 帧，速度与当前播放设置一致。系统开启减少动态效果时，页面先显示静止画面。
+点「保存演示」生成可编辑的 HTML，也可导出截图或循环动图。动图目标帧率为每秒 15 或 30 帧，速度沿用当前播放设置。点选事件可设置封面。系统开启减少动态效果时，页面先显示静止画面。
 
 ## 两次采样为什么相差 168 毫秒
 
@@ -54,6 +55,8 @@ Android 和浏览器共用 `DemoTimeline`，从事件时间计算扫描相位和
 光环的点阵直接采样四边形。灵动岛的多层轨迹先在同一个缓冲区混合，再上传变化的矩形。每款保留上一幅画面，[绘图输入](web/raster.js)相同时只更新时间。默认 7.1 秒四格动画每秒采样 30 次，852 次绘图请求中实际重绘 639 次，减少 25%。
 
 导出 [APNG](https://www.w3.org/TR/png-3/) 时单独保存封面和完整首帧，其余帧只记录变化范围。最后一帧的显示时长按剩余时间计算。4.880 秒样例按每秒 15 帧采样，导出 73 帧和一张封面，半速播放时长为 9.760 秒。
+
+[对齐事件](docs/sampling.md)通过调整帧时长保留失败、允许上滑、重试和成功时刻。用 14,000 组短重试测试，等间隔采样每秒 15 帧时跳过 6,567 次，对齐后全部保留。点「打开」选择实验室导出的原始 PNG，恢复时序、样式、封面和导出设置。
 
 ## 画面与性能
 
@@ -89,10 +92,17 @@ node tests/export-scene.mjs
 node tests/device.mjs
 node tests/pair.mjs
 node tests/reuse.mjs
+node tests/encoder.mjs
 node tests/movie.mjs
 node tests/movie.mjs --scene
+node tests/movie.mjs --pulse
+node tests/movie.mjs --pulse --uniform
+node tests/cover.mjs
+node tests/reopen.mjs
+node tests/cue-sweep.mjs
 node tests/case.mjs
 node tests/benchmark.mjs --compare
+node tests/export-benchmark.mjs 6
 python package.py
 ```
 

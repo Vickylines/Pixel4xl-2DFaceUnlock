@@ -37,15 +37,19 @@
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   }
 
+  const media=mediaExporter(gallery,save,ready);
+  if(initial.output) media.restore(initial.output);
   const device=new DeviceLab({
     ready,toast,save,pause,position,paint,
     canOpen:()=>!draft && !$('#modal').open && !$('#output').open,
-    capture:()=>({scene,time,view:index,playing}),
+    capture:()=>({scene,time,view:index,playing,speed:Number(speed.value),output:media.settings()}),
     show(value,ms,style) {
       setView(style);
       load(value,ms,false);
     },
     restore(previous) {
+      if(previous.output) media.restore(previous.output);
+      if(previous.speed) speed.value=previous.speed;
       setView(previous.view);
       load(previous.scene,previous.time,previous.playing && !reduced.matches);
     }
@@ -92,7 +96,7 @@
     $('#take').hidden=!draft;
     $('#reset').hidden=!!draft;
     $('.instruction').hidden=!!draft;
-    for(const control of [$('#save'),$('#device'),$('#recover-edit'),$('#repeat'),$('#prevFrame'),$('#nextFrame'),direct,again,custom]) {
+    for(const control of [$('#save'),$('#open-files'),$('#device'),$('#recover-edit'),$('#repeat'),$('#prevFrame'),$('#nextFrame'),direct,again,custom]) {
       control.disabled=!!draft;
     }
     timeline.layout(scene);
@@ -238,7 +242,7 @@
 
   $('#save').onclick=()=>{
     const report=device.saved();
-    const config={scene,time,view:index,loop,speed:Number(speed.value),playing};
+    const config={scene,time,view:index,loop,speed:Number(speed.value),playing,output:media.settings()};
     if(report) config.report=report;
     const data=JSON.stringify(config).replaceAll('<','\\u003c');
     const copy=template.replace(/(<script id="setting"[^>]*>)[^<]*/,(_,tag)=>tag+data);
@@ -246,12 +250,11 @@
     save(new Blob([copy],{type:'text/html;charset=utf-8'}),name+'-'+scene.success+'ms.html');
     toast(report?'已保存可离线查看的帧报告':'演示已生成，可以离线打开');
   };
-  const exportMedia=mediaExporter(gallery,save,ready);
   $('#media').onclick=()=>{
     const resume=playing,deviceResume=device.playing;
     pause();
     device.pause();
-    exportMedia(scene,time,Number(speed.value),()=>{
+    media.open(scene,time,Number(speed.value),()=>{
       if(resume) start();
       if(deviceResume) device.toggle();
     });

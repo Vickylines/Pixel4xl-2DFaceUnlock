@@ -15,7 +15,8 @@ page.on('pageerror',e=>errors.push(e.message));
 page.on('console',m=>{if(m.type()==='error'){errors.push(m.text().slice(0,200));console.log(errors.at(-1));}});
 await page.route(/^https?:/,r=>r.abort());
 try {
-  await page.goto(new URL('../build/pixel-motion.html',import.meta.url).href);
+  const app=pulse?'pixel-motion-sampling.html':'pixel-motion.html';
+  await page.goto(new URL('../build/'+app,import.meta.url).href);
   await page.waitForSelector('html[data-ready]');
   let expected={aligned:!fixed};
   if(custom) {
@@ -24,19 +25,22 @@ try {
     const scene={failure:document.failureMs,retry:document.retryMs,success:document.successMs,
       horizon:document.horizonMs,end:document.durationMs};
     expected={...expected,scene,at:scene.success,fps:15,columns:1,rate:.5};
-    await page.locator('#rate select').selectOption('0.5');
-    await page.locator('#device').click();
-    await page.locator('#trace-files').setInputFiles({
-      name:'retry.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(document))
-    });
-    await page.waitForSelector('#previous-edit');
+    if(!pulse) {
+      await page.locator('#rate select').selectOption('0.5');
+      await page.locator('#device').click();
+      await page.locator('#trace-files').setInputFiles('tests/short-retry.json');
+      await page.waitForSelector('#previous-edit');
+    }
+    assert.equal(await page.locator('#rate select').inputValue(),'0.5');
     assert.equal(await page.locator('#seek').inputValue(),String(scene.success));
   }
   await page.locator('#media').click();
-  if(custom) await page.locator('#fps').selectOption('15');
+  if(custom && !pulse) await page.locator('#fps').selectOption('15');
   const retry=page.locator('[data-cue=retry]');
-  if(fixed || pulse) await page.locator('#uniform').click();
+  if(fixed && !pulse) await page.locator('#uniform').click();
   if(pulse) {
+    assert.equal(await page.locator('#uniform').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('#fps').inputValue(),'15');
     assert.ok(await retry.isDisabled());
     assert.match(await page.locator('#cue-hint').innerText(),/重试已跳过/);
     if(!fixed) {

@@ -49,7 +49,7 @@ function coverPicker(dialog,ready,show) {
   $('#aligned').onclick=()=>{align=true;refresh();};
   $('#uniform').onclick=()=>{align=false;refresh();};
   $('#poster-reset').onclick=()=>select();
-  return (value,time)=>{
+  function open(value,time) {
     scene=value;
     original=time;
     key=plan=undefined;
@@ -57,5 +57,11 @@ function coverPicker(dialog,ready,show) {
     $('#sampling').hidden=$('#poster-reset').hidden=draft;
     if(draft) show(time);
     else refresh();
-  };
+  }
+  const settings=()=>({fps:Number(fps.value),aligned:align});
+  function restore(value) {
+    align=value.aligned;
+    fps.value=value.fps;
+  }
+  return {open,settings,restore};
 }

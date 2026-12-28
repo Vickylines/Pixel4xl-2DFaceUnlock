@@ -35,11 +35,11 @@ function combine(canvas,width,box,zip) {
   }
 }
 
-export async function verify(page,file,{scene=null,fps=30,rate=1,at=1100,columns=4,aligned=true}={}) {
-  const width=columns===1?600:1160,height=columns===1?451:341;
+export async function verify(page,file,{scene=null,fps=30,rate=1,at=1100,columns=4,style=columns===1?5:-1,aligned=true}={}) {
+  const width=columns===4?1160:600,height=columns===1?451:columns===2?611:341;
   const end=scene?.end??7100,count=Math.round(end*fps/1000);
   const image=Buffer.alloc(width*height*4);
-  let seq=0,time=0,box,finish=false;
+  let seq=0,time=0,box,finish=false,settings;
   const results=[],starts=[];
   for(const {name,body} of chunks(file)) {
     const read=offset=>body.readUInt32BE(offset);
@@ -50,6 +50,13 @@ export async function verify(page,file,{scene=null,fps=30,rate=1,at=1100,columns
       case 'acTL':
         assert.deepEqual([read(0),read(4)],[count,0]);
         break;
+      case 'iTXt': {
+        assert.equal(settings,undefined);
+        const prefix='Motion Studio\0\0\0\0\0';
+        assert.equal(body.toString('ascii',0,prefix.length),prefix);
+        settings=JSON.parse(body.toString('utf8',prefix.length));
+        break;
+      }
       case 'IDAT':
         combine(image,width,{w:width,h:height,x:0,y:0},body);
         results.push(digest(image));
@@ -79,6 +86,11 @@ export async function verify(page,file,{scene=null,fps=30,rate=1,at=1100,columns
     }
   }
   assert.equal(time,end);
+  assert.deepEqual(settings,{
+    format:'motion-loop',version:1,style,columns,fps,rate,aligned,coverMs:at,
+    failureMs:scene?.failure??1800,retryMs:scene?.retry??3520,successMs:scene?.success??5320,
+    horizonMs:scene?.horizon??7100,durationMs:end
+  });
   assert.ok(finish);
   assert.equal(results.length,count+1);
   assert.equal(starts.length,count);

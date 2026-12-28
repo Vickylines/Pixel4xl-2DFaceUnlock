@@ -197,10 +197,14 @@ td.meter:after{content:"";position:absolute;right:3px;bottom:2px;max-width:94%;w
   #send-scene svg{width:15px}
   #profile .profile-head{gap:4px}
 }
-@media(max-width:438px){
+.file-tools{display:flex;align-items:center}
+@media(min-width:501px) and (max-width:844px){
+  #open-files span{display:none}
+}
+@media(max-width:500px){
   header{display:grid;grid-template-columns:1fr auto;gap:6px}
   .tools{display:contents}
-  #guide{justify-self:end}
+  .file-tools{justify-self:end;flex-direction:row-reverse}
   header h1{font-size:18px}
   .tools button,.tools #save{font-size:13px}
   #device{grid-column:1;grid-row:2;justify-self:start;z-index:1}
