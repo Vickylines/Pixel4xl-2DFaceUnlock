@@ -39,6 +39,24 @@ async function layout(page,w,h) {
   assert.deepEqual(errors,[],w+' × '+h+' '+JSON.stringify(errors));
 }
 
+// A full-width space after the tally used to hang outside the last line
+// for certain font widths. Fit the legend independently of the platform font.
+async function checkLegend(page) {
+  const overflows=await page.locator('.caption').evaluate(caption=>{
+    const bad=[];
+    for(const font of [12,14,16]) {
+      caption.style.fontSize=font+'px';
+      for(let width=280;width<=500;width++) {
+        caption.style.width=width+'px';
+        if(caption.scrollWidth>width+2) bad.push([font,width]);
+      }
+    }
+    caption.removeAttribute('style');
+    return bad;
+  });
+  assert.deepEqual(overflows,[]);
+}
+
 async function checkReport(scope,shift,row,fps,style) {
   const column=columns[shift];
   const q=selector=>scope.locator(selector);
@@ -71,9 +89,12 @@ try {
     [570,675],[420,844],[390,844],[360,740],[320,640]]) {
     await layout(page,w,h);
     assert.equal(await rows.count(),6);
+    assert.equal(await q('#delay-note').isVisible(),w<=760);
+    if(w===420) await checkLegend(page);
     if([1440,390,320].includes(w)) await page.screenshot({path:path('initial-'+w+'.png'),fullPage:true});
     await q('#round').selectOption('all');
     await layout(page,w,h);
+    assert.equal(await q('#delay-note').isVisible(),false);
     assert.equal(await rows.count(),4);
     await q('#round').selectOption('0');
   }

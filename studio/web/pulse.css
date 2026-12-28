@@ -66,6 +66,7 @@ select {font-weight:600;padding:7px 8px;color:var(--text)}
 .row .column {border-color:#7b9db6}
 .row button[aria-pressed=true] {box-shadow:0 0 0 2px var(--text);border-color:var(--paper)}
 .caption {margin-top:12px;gap:8px;flex-wrap:wrap}
+#delay-note {display:none}
 .caption b {color:var(--mint)}
 #picker {display:none}
 .readout {border-block:1px solid var(--line);padding:24px 0;margin:22px 0 14px;display:grid;gap:26px;
@@ -160,8 +161,9 @@ body:has(dialog[open]) {overflow:hidden}
   #picker {display:flex;gap:12px;margin:13px 0 10px}
   #picker input {width:100%;height:34px;min-width:0;margin:0}
   #picker button {min-width:44px;padding:7px}
-  .caption span {display:none}
-  #matrix:not(.combined)~.caption p::after {content:"　数字是首帧晚到的毫秒数，横线表示跨过。"}
+  .caption {row-gap:2px}
+  #right-note {display:none}
+  #matrix:not(.combined)~.caption #delay-note {display:block}
   .readout {margin:14px 0 8px;padding:16px 0;gap:12px}
   .summary {display:contents}
   .actions {order:3;display:grid;grid-template-columns:1fr 1fr}
