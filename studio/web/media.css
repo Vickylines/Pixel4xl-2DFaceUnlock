@@ -1,0 +1,43 @@
+#output{max-height:93dvh}
+#output #proof{margin-block:10px 3px}
+#proof canvas,#proof img{max-height:min(32dvh,280px)}
+#output #print-info{margin:2px 0;font-variant-numeric:tabular-nums}
+#poster-reset{color:var(--mint);padding:0 4px;flex:none}
+#poster-reset:disabled{color:var(--muted);opacity:.7}
+#sampling{margin:8px 0 12px}
+#sampling .dialog-top{gap:12px}
+.frame-rate{position:relative}
+.frame-rate svg{position:absolute;right:7px;top:12px;width:16px;height:16px;pointer-events:none}
+#output #cue-hint{font-size:13px;line-height:1.6;margin:14px 0 9px;color:var(--muted)}
+#cue-samples{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px}
+#cue-samples button{--accent:var(--mint);display:grid;gap:3px;padding:10px 2px 8px;
+  color:var(--ink);border:1px solid transparent;border-radius:7px;position:relative}
+#cue-samples [data-cue=failure]{--accent:#ffa79e}
+#cue-samples [data-cue=ready]{--accent:#96b7eb}
+#cue-samples [data-cue=retry]{--accent:#b9b4ff}
+#cue-samples button::before{position:absolute;content:"";left:5px;right:5px;top:0;height:2px;background:var(--accent)}
+#cue-samples button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 11%,#111820);border-color:var(--accent)}
+#cue-samples button:disabled{opacity:.8}
+#cue-samples button:disabled span,#cue-samples button:disabled b{color:var(--muted)}
+#cue-samples b{font:500 15px/1.35 var(--mono)}
+#cue-samples [aria-pressed=true]::before{display:none}
+#cue-samples small{font-size:12px;color:var(--accent);font-variant-numeric:tabular-nums}
+#cue-samples button:only-child{display:flex;gap:24px;min-height:52px}
+#output #spec{line-height:1.65;margin:12px 0 16px}
+@media(max-width:520px){
+  #output{padding:12px 14px 16px;max-height:95dvh}
+  #output #print-info,#output #spec,#poster-reset{font-size:13px}
+  #output #cue-hint{margin:11px 0 8px}
+  #cue-samples{gap:4px}
+  #cue-samples button{font-size:13px;gap:2px;padding:8px 0 6px}
+  #cue-samples b{font-size:13px}
+  #sampling .dialog-top{gap:6px}
+  #sampling .tabs button{flex:1;padding:0 4px}
+  #fps{padding:0 24px 0 8px;font-size:13px}
+  #proof canvas,#proof img{max-height:26dvh}
+}
+@media(max-width:360px){
+  #output{padding-inline:10px}
+  #output #print-info,#poster-reset,#sampling .tabs button{font-size:12px}
+  #cue-samples b{font-size:12px}
+}

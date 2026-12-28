@@ -120,8 +120,7 @@ class Gallery {
       if (!button.hidden) sampleFrame(canvas,i,s,t,pull,last);
     }
   }
-  sheet(scene,scale=1) {
-    const cols=this.index>=0?1:(this.root.clientWidth<680?2:4);
+  sheet(scene,scale=1,cols=this.index>=0?1:(this.root.clientWidth<680?2:4)) {
     return new FrameSheet(this.styles,scene,cols,scale);
   }
 }

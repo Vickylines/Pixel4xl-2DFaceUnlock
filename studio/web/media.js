@@ -1,8 +1,7 @@
-function mediaExporter(gallery,save) {
+function mediaExporter(gallery,save,ready) {
   const dialog=document.querySelector('#output');
   const $=selector=>dialog.querySelector(selector);
-  const fps=$('#fps');
-  let frame,scene,at,rate,controller,download,onExit;
+  let frame,scene,at,times,rate,controller,download,onExit;
   function show(mode) {
     for(const name of ['prepare','rendering','rendered']) $('#'+name).hidden=mode!==name;
   }
@@ -14,20 +13,22 @@ function mediaExporter(gallery,save) {
     $('#apng').removeAttribute('href');
     $('#proof').replaceChildren();
   }
-  function describe() {
-    const count=Math.round(scene.end*fps.value/1000);
-    $('#spec').textContent=scene.success<0?'完成录制后可以生成循环动图。':
-      '循环动图为 '+frame.width+' × '+frame.height+'，共 '+count+
-      ' 帧，按 '+rate+' 倍速播放。当前画面用作静态封面。';
+  function cover(t,plan) {
+    at=t;
+    times=plan?.times;
+    $('#proof').replaceChildren(frame.render(at));
+    $('#print-info').textContent='截图 '+(frame.width*2)+' × '+(frame.height*2)+'，'+
+      (plan?'封面 ':'')+(at/1000).toFixed(3)+' 秒';
+    $('#spec').textContent=plan?'动图 '+frame.width+' × '+frame.height+'，'+(times.length-1)+
+      ' 帧，'+rate+' 倍速下播放 '+(scene.end/1000/rate).toFixed(3)+' 秒。':
+      '完成录制后可以生成循环动图。';
   }
+  const choose=coverPicker(dialog,ready,cover);
   function prepare() {
     clean();
     show('prepare');
-    $('#proof').append(frame.render(at));
-    $('#encode').disabled=fps.disabled=scene.success<0;
-    $('#print-info').textContent='截图为 '+(frame.width*2)+' × '+(frame.height*2)+
-      '，截取于 '+(at/1000).toFixed(3)+' 秒。';
-    describe();
+    $('#proof').replaceChildren(frame.render(at));
+    $('#encode').focus();
   }
   function progress(value,total) {
     $('progress').max=total;
@@ -37,17 +38,17 @@ function mediaExporter(gallery,save) {
   async function animate() {
     controller=new AbortController();
     const {signal}=controller;
-    const hz=Number(fps.value);
-    progress(0,Math.round(scene.end*hz/1000));
+    progress(0,times.length-1);
     const poster=document.createElement('canvas');
     poster.width=frame.width; poster.height=frame.height;
     poster.getContext('2d').drawImage(frame.canvas,0,0);
     $('#proof').replaceChildren(poster);
     show('rendering');
+    $('#abort').focus();
     try {
       const file=await MotionPng.encode({
         width:frame.width,height:frame.height,frame:frame.frame,
-        end:scene.end,fps:hz,at,rate,signal,progress
+        times,at,rate,signal,progress
       });
       const image=new Image();
       download=URL.createObjectURL(file);
@@ -60,6 +61,7 @@ function mediaExporter(gallery,save) {
       $('#apng').download='锁屏动画-'+scene.success+'ms.png';
       $('#file-size').textContent='APNG 文件大小为 '+(file.size/1048576).toFixed(2)+' MB，支持循环播放。';
       show('rendered');
+      $('#apng').focus();
     } catch(error) {
       if (signal.aborted) return;
       prepare();
@@ -67,11 +69,10 @@ function mediaExporter(gallery,save) {
       console.error(error);
     }
   }
-  fps.onchange=describe;
   $('#abort').onclick=$('#change').onclick=prepare;
   $('#encode').onclick=animate;
   $('#png').onclick=()=>{
-    const image=gallery.sheet(scene).render(at);
+    const image=gallery.sheet(scene,1,frame.cols).render(at);
     const name='锁屏动画-'+at+'ms.png';
     image.toBlob(file=>save(file,name));
   };
@@ -83,11 +84,12 @@ function mediaExporter(gallery,save) {
   };
   return (value,time,speed,exit)=>{
     scene=value;
-    at=time;
     rate=speed;
     onExit=exit;
     frame=gallery.sheet(scene,.5);
-    prepare();
+    show('prepare');
+    $('#encode').disabled=scene.success<0;
+    choose(scene,time);
     dialog.showModal();
     dialog.scrollTop=0;
   };

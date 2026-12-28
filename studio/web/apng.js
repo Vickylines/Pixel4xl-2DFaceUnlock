@@ -91,9 +91,9 @@ globalThis.MotionPng=(()=>{
     return out;
   }
 
-  async function encode({width,height,at,frame,end,fps,rate,signal,progress}) {
+  async function encode({width,height,at,frame,times,rate,signal,progress}) {
     signal.throwIfAborted();
-    const count=Math.round(end*fps/1000),total=new Uint8Array(8);
+    const count=times.length-1,total=new Uint8Array(8);
     new DataView(total.buffer).setUint32(0,count);
     const chunks=[signature,header(width,height),chunk('acTL',total)];
     const whole={x:0,y:0,w:width,h:height};
@@ -101,10 +101,7 @@ globalThis.MotionPng=(()=>{
     let before,sequence=0,lastYield=performance.now();
     for(let n=0;n<count;n++) {
       signal.throwIfAborted();
-      const ms=Math.round(n*1000/fps);
-      // Frame count is rounded to the nearest sample. When it rounds down,
-      // the final frame also holds through the fractional tail of the clip.
-      const next=n+1===count?end:Math.round((n+1)*1000/fps);
+      const ms=times[n],next=times[n+1];
       const pixels=frame(ms);
       const box=changes(pixels,before,width,height);
       chunks.push(control(sequence++,box,next-ms,rate));
@@ -114,6 +111,7 @@ globalThis.MotionPng=(()=>{
       part.set(zip,4);
       chunks.push(chunk('fdAT',part));
       before=pixels;
+      signal.throwIfAborted();
       progress(n+1,count);
       // WebKit can resolve compression entirely inside microtasks. Give
       // input and painting their own turn, even on a synchronous encoder.

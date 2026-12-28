@@ -35,12 +35,12 @@ function combine(canvas,width,box,zip) {
   }
 }
 
-export async function verify(page,file,{scene=null,fps=30,rate=1,at=1100,columns=4}={}) {
+export async function verify(page,file,{scene=null,fps=30,rate=1,at=1100,columns=4,aligned=true}={}) {
   const width=columns===1?600:1160,height=columns===1?451:341;
   const end=scene?.end??7100,count=Math.round(end*fps/1000);
   const image=Buffer.alloc(width*height*4);
   let seq=0,time=0,box,finish=false;
-  const results=[];
+  const results=[],starts=[];
   for(const {name,body} of chunks(file)) {
     const read=offset=>body.readUInt32BE(offset);
     switch(name) {
@@ -61,7 +61,8 @@ export async function verify(page,file,{scene=null,fps=30,rate=1,at=1100,columns
         assert.ok(box.x+box.w<=width && box.y+box.h<=height);
         assert.equal(body[24],0);
         assert.equal(body[25],seq===1?0:1);
-        assert.equal(time,Math.round((results.length-1)*1000/fps));
+        if(!aligned) assert.equal(time,Math.round((results.length-1)*1000/fps));
+        starts.push(time);
         assert.equal(body.readUInt16BE(22),1000*rate);
         assert.ok(body.readUInt16BE(20)>0);
         time+=body.readUInt16BE(20);
@@ -80,23 +81,37 @@ export async function verify(page,file,{scene=null,fps=30,rate=1,at=1100,columns
   assert.equal(time,end);
   assert.ok(finish);
   assert.equal(results.length,count+1);
+  assert.equal(starts.length,count);
+  assert.equal(starts[0],0);
+  if(aligned) {
+    const {failure,retry,success}=scene??{failure:1800,retry:3520,success:5320};
+    const marks=failure<0?[success]:[failure,failure+650,retry,success];
+    const boundaries=[...new Set([0,...marks,end])];
+    for(const t of marks) assert.ok(starts.includes(t),'missing event at '+t+' ms');
+    for(const [i,stop] of boundaries.slice(1).entries()) {
+      const span=starts.filter(t=>t>=boundaries[i] && t<stop);
+      const holds=span.map((t,j)=>(span[j+1]??stop)-t);
+      assert.ok(Math.max(...holds)-Math.min(...holds)<=1);
+    }
+  }
   // Redraw the poster and all frames with a fresh sheet. Compare the full
   // RGBA data after decoding and compositing, not just the APNG metadata.
-  const expected=await page.evaluate(async ({count,at,columns,fps,scene})=>{
+  const expected=await page.evaluate(async ({starts,at,columns,scene})=>{
     const styles=[...document.querySelectorAll('#artworks button')].map(button=>({
       button,label:button.querySelector('strong').textContent,info:button.querySelector('small')
     }));
     const sheet=new FrameSheet(styles,scene??MotionStory.repeat(),columns,.5);
     for(const style of sheet.items) style.last=null; // uncached reference
     const fingerprints=[];
-    for(let i=-1;i<count;i++) {
-      const data=sheet.frame(i<0?at:Math.round(1000*i/fps));
+    for(const t of [at,...starts]) {
+      const data=sheet.frame(t);
       const digest=await crypto.subtle.digest('SHA-256',data);
       fingerprints.push(Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join(''));
     }
     return fingerprints;
-  },{count,at,columns,fps,scene});
+  },{starts,at,columns,scene});
   const diff=results.flatMap((value,i)=>value===expected[i]?[]:[i-1]);
   console.log('RGBA comparison',count+1,'images',time,'ms',diff.length,'differences',diff.slice(0,10));
   assert.equal(diff.length,0);
+  return starts;
 }

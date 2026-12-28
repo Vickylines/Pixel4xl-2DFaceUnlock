@@ -246,7 +246,7 @@
     save(new Blob([copy],{type:'text/html;charset=utf-8'}),name+'-'+scene.success+'ms.html');
     toast(report?'已保存可离线查看的帧报告':'演示已生成，可以离线打开');
   };
-  const exportMedia=mediaExporter(gallery,save);
+  const exportMedia=mediaExporter(gallery,save,ready);
   $('#media').onclick=()=>{
     const resume=playing,deviceResume=device.playing;
     pause();

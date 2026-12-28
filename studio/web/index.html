@@ -149,13 +149,26 @@
     <button id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button>
   </div>
   <div id="proof"></div>
-  <p id="print-info"></p>
   <div id="prepare">
     <div class="dialog-top">
-      <label for="fps">动图采样</label>
-      <select id="fps"><option value="15">每秒 15 帧</option><option value="30" selected>每秒 30 帧</option></select>
+      <p id="print-info" aria-live="polite"></p>
+      <button id="poster-reset">还原封面</button>
     </div>
-    <p id="spec"></p>
+    <div id="sampling">
+      <div class="dialog-top">
+        <div class="tabs" role="group" aria-label="动图采样方式">
+          <button id="aligned" aria-pressed="true">对齐事件</button>
+          <button id="uniform" aria-pressed="false">等间隔</button>
+        </div>
+        <label class="frame-rate">
+          <select id="fps" aria-label="动图帧率"><option value="15">每秒 15 帧</option><option value="30" selected>每秒 30 帧</option></select>
+          <svg aria-hidden="true"><use href="#chevron"/></svg>
+        </label>
+      </div>
+      <p id="cue-hint">选取事件对应的画面作为封面。</p>
+      <div id="cue-samples" role="group" aria-label="选择封面" aria-describedby="cue-hint"></div>
+    </div>
+    <p id="spec" role="status"></p>
     <div class="file-actions">
       <button id="png">保存截图</button>
       <button id="encode" class="primary">生成动图</button>

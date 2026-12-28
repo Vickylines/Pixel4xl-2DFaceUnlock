@@ -5,10 +5,10 @@ import './web/motion-data.js';
 import {renderer,source,hints,licenseText} from './code.mjs';
 
 const license=await licenseText();
-const programs=['scenario','motion-data','axis','frame-chart','pixels','raster','pair','alignment','device','stage','durations','timeline','apng','media','editor'];
+const programs=['scenario','motion-data','axis','frame-chart','pixels','raster','pair','alignment','device','stage','durations','timeline','sampling','apng','poster','media','editor'];
 const body=[await renderer(),await source('../showcase/inspection/trace.js'),
   ...await Promise.all(programs.map(name=>source('web/'+name+'.js')))].join('\n;\n');
-const css=[await hints(),await source('web/style.css'),await source('web/frame-chart.css'),await source('web/device.css')].join('\n');
+const css=[await hints(),await source('web/style.css'),await source('web/media.css'),await source('web/frame-chart.css'),await source('web/device.css')].join('\n');
 const [panel,details]=(await source('web/device.html')).split('<!-- lower -->');
 const examples=await Promise.all([0,1,2,3].map(async i=>{
   const value=JSON.parse(await source('samples/'+i+'.json'));
