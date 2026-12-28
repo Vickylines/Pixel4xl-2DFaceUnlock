@@ -62,6 +62,7 @@ jobs:
           node build.mjs
           node --test tests/*.test.mjs
           node tests/cue-sweep.mjs
+          node tests/pulse.mjs
           node inspection/case.mjs
           node tests/case.mjs
           node tests/export-scene.mjs
@@ -98,6 +99,7 @@ jobs:
           node tests/timeline.mjs
           node tests/studio.mjs
           node tests/device.mjs ../showcase/build/scene-measurements
+          node tests/pulse-browser.mjs
           node tests/pair.mjs
           node tests/reuse.mjs
           node tests/encoder.mjs
@@ -107,6 +109,8 @@ jobs:
           node tests/movie.mjs --pulse --uniform
           node tests/cover.mjs
           node tests/reopen.mjs
+          node tests/film.mjs
+          node tests/pulse-exports.mjs --shifts 0,6,13
           node tests/android.mjs
           node tests/atlas.mjs
           node inspection/pack.mjs
@@ -142,6 +146,9 @@ jobs:
             studio/reports/chromium/workbench.png
             studio/reports/chromium/phone.png
             studio/reports/chromium/pulse/export.png
+            studio/reports/chromium/events/
+            studio/reports/chromium/film/
+            studio/reports/chromium/device/events-*.png
             studio/reports/chromium/reopen/desktop.png
             studio/reports/short-retries.json
             showcase/build/measurements
@@ -188,6 +195,7 @@ jobs:
           node tests/studio.mjs
           node tests/export-scene.mjs
           node tests/device.mjs
+          node tests/pulse-browser.mjs
           node tests/encoder.mjs
           node tests/pair.mjs
           node tests/reuse.mjs
@@ -197,6 +205,8 @@ jobs:
           node tests/movie.mjs --pulse --uniform
           node tests/cover.mjs
           node tests/reopen.mjs
+          node tests/film.mjs
+          node tests/pulse-exports.mjs --shifts 0,6,13
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -206,6 +216,9 @@ jobs:
             studio/reports/webkit/comparison/
             studio/reports/webkit/device/gap.png
             studio/reports/webkit/device/share-390.png
+            studio/reports/webkit/events/
+            studio/reports/webkit/film/
+            studio/reports/webkit/device/events-*.png
             studio/reports/webkit/reuse.json
             studio/reports/webkit/scene.json
             studio/reports/webkit/phone.png

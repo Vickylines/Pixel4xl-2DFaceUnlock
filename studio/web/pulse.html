@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self' about:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>8 毫秒的重试 | 锁屏动画实验室</title>
+<style>/* study-style */</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="mark"><svg viewBox="0 0 36 36" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+      <circle cx="18" cy="18" r="15" stroke-dasharray="15 8.56" transform="rotate(-24 18 18)"/>
+      <circle cx="18" cy="18" r="7"/></svg>锁屏动画实验室<span>事件采样</span></div>
+    <button id="csv">导出全部 CSV</button>
+  </header>
+  <section class="intro">
+    <h1>8 毫秒的重试，能留下一帧吗？</h1>
+    <p>把重试起点逐次后移 1 毫秒，成功总在 8 毫秒后发生。四款动画各测三轮，点选一格查看前后两帧。</p>
+    <div class="shortcuts">
+      <span>面容光环示例</span>
+      <button id="origin" aria-pressed="true">1920 ms</button>
+      <button id="later" aria-pressed="false">1927 ms</button>
+      <button id="vary">找出轮次差异</button>
+    </div>
+  </section>
+  <section aria-labelledby="matrix-title">
+    <div class="controls">
+      <div class="filters">
+        <select id="round" aria-label="选择实测轮次">
+          <option value="0">第 1 轮</option><option value="1">第 2 轮</option><option value="2">第 3 轮</option>
+          <option value="all">合看三轮</option>
+        </select>
+        <h2 id="matrix-title">推迟量<span>（毫秒）</span></h2>
+      </div>
+      <div class="controls-right">
+        <span class="key" id="key"><b>0</b> 起点命中 <b>+3</b> 晚 3 毫秒 <b>—</b> 跨过</span>
+        <span class="key" id="count-key" hidden>数字为三轮中采到重试的次数</span>
+        <label id="rate-picker">动图 <select id="rate"><option value="15">15 fps</option><option value="30">30 fps</option></select></label>
+      </div>
+    </div>
+    <div id="matrix" aria-label="四款动画实测和两种动图采样方式" role="group"></div>
+    <div id="picker">
+      <button id="prev" aria-label="提前 1 毫秒">−1</button>
+      <input type="range" id="shift" aria-label="重试推迟的毫秒数" min="0" max="16" step="1" value="0">
+      <button id="next" aria-label="推迟 1 毫秒">+1</button>
+    </div>
+    <div class="caption">
+      <p id="tally"></p>
+      <span id="right-note">右侧为采到重试的组数</span>
+    </div>
+  </section>
+  <section class="readout" aria-labelledby="selection">
+    <div class="summary">
+      <div aria-live="polite" aria-atomic="true">
+        <div id="span"></div>
+        <h2 id="selection"></h2>
+        <p id="verdict"></p>
+        <p id="matching" hidden></p>
+      </div>
+      <div id="choices" role="group" aria-label="本格在三次实测中的结果"></div>
+      <div class="actions">
+        <button class="primary" id="inspect">查看逐帧报告</button>
+        <button id="save">保存本组 HTML</button>
+      </div>
+    </div>
+    <div class="plates" id="plates"></div>
+  </section>
+  <section id="zoom" aria-labelledby="zoom-title">
+    <h2 id="zoom-title"></h2>
+    <p>选一行看对应画面。竖线标出每一帧的起点，色带标出重试的 8 毫秒。</p>
+    <div class="times"><span></span><b></b><span></span></div>
+    <div class="ruler" role="group" aria-label="按记录和采样方式切换画面"></div>
+    <p class="context" aria-live="polite"></p>
+  </section>
+  <footer>
+    <details>
+      <summary>如何复现这次测量</summary>
+      <p>Android 15 模拟器，60 Hz，1080 × 2340。四款动画在每个起点各运行三次。第 1 轮从 1920 毫秒开始，每次加 7，超过 1936 时减 17。第 2 轮把顺序倒过来。第 3 轮从 1923 毫秒开始，每次加 5，超过 1936 时减 17。</p>
+      <p>每段长 4880 毫秒，第 1150 毫秒失败。按动画时钟统计从重试起点到成功之前的记录。恰好落在成功时刻的帧归到成功。单轮数字是区间内第一帧距离重试起点的毫秒数。合看三轮时，每次运行只计一次。</p>
+      <p id="quality"></p>
+      <p id="variation"></p>
+      <p id="gaps"></p>
+      <p>单轮视图的最后两行是 APNG 导出的采样计划，切换实测轮次时保持一致。等间隔按帧率取整，对齐事件会在相同帧数内重新分配时间，保留事件起点。画面由同一套绘制代码按时刻重绘。虚线画面只供对照。</p>
+      <button id="json">下载本轮四份记录 JSON</button>
+    </details>
+    <details><summary>开源许可</summary><!-- notices --></details>
+  </footer>
+</main>
+<dialog id="report" aria-labelledby="report-title">
+  <div class="toolbar"><button id="back">返回对照</button><strong id="report-title"></strong></div>
+  <div id="viewer"></div>
+</dialog>
+<script type="application/json" id="runs">[]</script>
+<script type="application/json" id="studio">""</script>
+<script>/* study-app */</script>
+</body>
+</html>

@@ -152,5 +152,5 @@ globalThis.MotionData=(()=>{
   }
 
   return {rates,key,milliseconds,documentFor,sceneFrom,loopDocument,loopFrom,traceFrom,documentOf,referenceOf,referenceFrom,
-    comparisonOf,widestGap,open,budget,missed,analyze,csv};
+    comparisonOf,comparisonFrom,widestGap,open,budget,missed,analyze,csv};
 })();

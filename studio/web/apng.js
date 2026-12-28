@@ -223,5 +223,8 @@ globalThis.MotionPng=(()=>{
     chunks.push(chunk('IEND'));
     return new Blob(chunks,{type:'image/png'});
   }
-  return {encode,readSettings,canOverlap};
+  function tile(width,height,bytes) {
+    return new Blob([signature,header(width,height),chunk('IDAT',bytes),chunk('IEND')],{type:'image/png'});
+  }
+  return {encode,readSettings,canOverlap,crc,tile};
 })();

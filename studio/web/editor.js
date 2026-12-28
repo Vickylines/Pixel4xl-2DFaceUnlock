@@ -37,11 +37,17 @@
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   }
 
-  const media=mediaExporter(gallery,save,ready);
+  const inspectFilm=filmInspector(ready,save);
+  const media=mediaExporter(gallery,save,ready,inspectFilm);
   if(initial.output) media.restore(initial.output);
   const device=new DeviceLab({
-    ready,toast,save,pause,position,paint,
-    canOpen:()=>!draft && !$('#modal').open && !$('#output').open,
+    ready,toast,save,saveReport,pause,position,paint,
+    inspectOriginal(file) {
+      const resume=playing;
+      pause();
+      inspectFilm(file,()=>{if(resume) start();});
+    },
+    canOpen:()=>!draft && !$('dialog[open]'),
     capture:()=>({scene,time,view:index,playing,speed:Number(speed.value),output:media.settings()}),
     show(value,ms,style) {
       setView(style);
@@ -96,7 +102,7 @@
     $('#take').hidden=!draft;
     $('#reset').hidden=!!draft;
     $('.instruction').hidden=!!draft;
-    for(const control of [$('#save'),$('#open-files'),$('#device'),$('#recover-edit'),$('#repeat'),$('#prevFrame'),$('#nextFrame'),direct,again,custom]) {
+    for(const control of [$('#save'),$('#open-files'),$('#device'),$('#recover-edit'),$('#film-original'),$('#repeat'),$('#prevFrame'),$('#nextFrame'),direct,again,custom]) {
       control.disabled=!!draft;
     }
     timeline.layout(scene);
@@ -240,7 +246,8 @@
     if (retry) sendEvent('retry'); else paint();
   };
 
-  $('#save').onclick=()=>{
+  $('#save').onclick=saveReport;
+  function saveReport() {
     const report=device.saved();
     const config={scene,time,view:index,loop,speed:Number(speed.value),playing,output:media.settings()};
     if(report) config.report=report;
@@ -249,7 +256,7 @@
     const name=report?'动画实测-'+art.label(index):'锁屏动画';
     save(new Blob([copy],{type:'text/html;charset=utf-8'}),name+'-'+scene.success+'ms.html');
     toast(report?'已保存可离线查看的帧报告':'演示已生成，可以离线打开');
-  };
+  }
   $('#media').onclick=()=>{
     const resume=playing,deviceResume=device.playing;
     pause();
@@ -280,7 +287,7 @@
     if(deviceResume) device.toggle();
   };
   document.addEventListener('keydown',e=>{
-    if(modal.open || $('#output').open || e.altKey || e.metaKey || e.ctrlKey ||
+    if($('dialog[open]') || e.altKey || e.metaKey || e.ctrlKey ||
       e.target.matches('input,select,[role="slider"]')) return;
     if(device.active) return device.keydown(e);
     if(e.code==='Space' && !e.target.closest('button,summary')) {

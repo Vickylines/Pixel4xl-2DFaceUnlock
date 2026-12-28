@@ -67,6 +67,8 @@ export async function testAlignment(kit) {
   for(const width of [1360,390,320]) {
     const shared=await open(resolve('build/pixel-motion-alignment.html'),width,900);
     await expectFrame(shared,island,82);
+    assert.match(await shared.locator('#reference-name').textContent(),/聚焦.*104.*1\.715/);
+    assert.match(await shared.locator('#pick-trace option:checked').textContent(),/灵动岛/);
     await fit(shared,width,900);
     const hero=shared.locator('main>#aligned-frames');
     assert.ok(await hero.isVisible());
@@ -75,6 +77,8 @@ export async function testAlignment(kit) {
     await shared.screenshot({path:resolve(out,'share-'+width+'.png')});
     await shared.locator('#go-reference').click();
     await expectFrame(shared,focus,103);
+    assert.match(await shared.locator('#pick-trace option:checked').textContent(),/聚焦/);
+    assert.equal(await shared.locator('#device-stamp').textContent(),'1.715 s');
     assert.ok(await shared.locator('#aligned-frames').isHidden());
     assert.equal(await shared.locator('main>#aligned-frames').count(),0);
     await shared.locator('#device').click();

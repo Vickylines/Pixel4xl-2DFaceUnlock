@@ -39,7 +39,7 @@
       <button id="save" class="primary" title="保存可编辑的离线 HTML"><svg><use href="#download"/></svg><span>保存演示</span></button>
     </div>
   </header>
-  <div id="previous-edit" hidden><span>正在编辑导入的时序</span><button id="recover-edit">恢复原来的编辑</button></div>
+  <div id="previous-edit" hidden><span>正在编辑导入的时序</span><button id="film-original" hidden>检查原动图</button><button id="recover-edit">恢复原来的编辑</button></div>
   <section class="workbench" aria-label="动画演示">
     <div class="preview">
       <canvas id="skyscape" aria-hidden="true"></canvas>
@@ -127,6 +127,8 @@
   </details>
   <footer><span>本地模拟事件驱动 Android 绘图代码</span><button id="about">项目与许可</button></footer>
 </main>
+<!-- event-check -->
+<!-- film -->
 <dialog aria-labelledby="heading" id="modal">
   <div class="dialog-top"><h2 id="heading"></h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></div>
   <div id="instructions">
@@ -186,6 +188,7 @@
     <p id="file-size" role="status"></p>
     <div class="file-actions">
       <button id="change">重新设置</button>
+      <button id="film-check">逐帧验片</button>
       <a id="apng" class="primary"><svg><use href="#download"/></svg>保存动图</a>
     </div>
   </div>

@@ -1,4 +1,4 @@
-function mediaExporter(gallery,save,ready) {
+function mediaExporter(gallery,save,ready,inspectFilm) {
   const dialog=document.querySelector('#output');
   const $=selector=>dialog.querySelector(selector);
   let frame,scene,at,times,rate,columns,controller,download,onExit;
@@ -11,6 +11,7 @@ function mediaExporter(gallery,save,ready) {
     if(download) URL.revokeObjectURL(download);
     download=null;
     $('#apng').removeAttribute('href');
+    $('#film-check').onclick=null;
     $('#proof').replaceChildren();
   }
   function cover(t,plan) {
@@ -58,6 +59,7 @@ function mediaExporter(gallery,save,ready) {
       await image.decode();
       if(signal.aborted) return;
       $('#proof').replaceChildren(image);
+      $('#film-check').onclick=()=>inspectFilm(file);
       $('#apng').href=download;
       $('#apng').download='锁屏动画-'+scene.success+'ms.png';
       $('#file-size').textContent='APNG 动图 '+(file.size/1e6).toFixed(2)+' MB。保存后拖回实验室，即可继续编辑。';

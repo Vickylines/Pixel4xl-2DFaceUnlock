@@ -1,20 +1,25 @@
 import {mkdir,writeFile} from 'node:fs/promises';
+import {pulseStudy} from './build-pulse.mjs';
 import '../showcase/inspection/trace.js';
 import './web/scenario.js';
 import './web/motion-data.js';
 import {renderer,source,hints,licenseText} from './code.mjs';
 
 const license=await licenseText();
-const programs=['scenario','motion-data','axis','frame-chart','pixels','raster','pair','alignment','device','stage','durations','timeline','sampling','apng','poster','media','editor'];
+const programs=['scenario','motion-data','axis','frame-chart','pixels','raster','pair','alignment','device','stage','durations','timeline','sampling','coverage','event-check','apng','film-reader','film-painter','film-inspector','poster','media','editor'];
 const body=[await renderer(),await source('../showcase/inspection/trace.js'),
   ...await Promise.all(programs.map(name=>source('web/'+name+'.js')))].join('\n;\n');
-const css=[await hints(),await source('web/style.css'),await source('web/media.css'),await source('web/frame-chart.css'),await source('web/device.css')].join('\n');
+const css=[await hints(),await source('web/style.css'),await source('web/media.css'),await source('web/frame-chart.css'),await source('web/device.css'),await source('web/event-check.css'),await source('web/film.css')].join('\n');
 const [panel,details]=(await source('web/device.html')).split('<!-- lower -->');
 const examples=await Promise.all([0,1,2,3].map(async i=>{
   const value=JSON.parse(await source('samples/'+i+'.json'));
   return MotionData.documentOf(MotionData.traceFrom(value,650));
 }));
+const eventDialog=await source('web/event-check.html');
+const filmDialog=await source('web/film.html');
 const html=(await source('web/index.html'))
+  .replace('<!-- film -->',()=>filmDialog.trimEnd())
+  .replace('<!-- event-check -->',()=>eventDialog.trimEnd())
   .replace('/* studio-style */',()=>css)
   .replace('    <!-- device-panel -->',()=>panel.trimEnd())
   .replace('  <!-- device-details -->',()=>details.trimEnd())
@@ -37,6 +42,7 @@ const files={
   'pixel-motion.html':html,
   'pixel-motion-alignment.html':example(start),
   'pixel-motion-sampling.html':example(sampling),
+  'pixel-motion-events.html':await pulseStudy(html),
   'retry-scene.json':JSON.stringify(MotionData.documentFor(focus.scene,focus.style))+'\n',
   'retry-comparison.json':JSON.stringify(MotionData.comparisonOf(traces,other,point))+'\n'
 };

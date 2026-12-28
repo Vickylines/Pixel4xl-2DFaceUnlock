@@ -1,4 +1,5 @@
 import {launch,engine} from './support.mjs';
+import {testEventCheck} from './event-check.mjs';
 import {testAlignment,verifyAndroidExport} from './align.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,readFile} from 'node:fs/promises';
@@ -285,6 +286,7 @@ try {
   await testPlayer();
   const kit={open,read,file,save,fit,expectFrame,importBatch,reject,out,built,check};
   await testAlignment(kit);
+  await testEventCheck(kit);
   if(folder) await verifyAndroidExport(kit,resolve(folder,'comparison.json'));
   assert.deepEqual(errors,[]);
   assert.deepEqual(external,[]);

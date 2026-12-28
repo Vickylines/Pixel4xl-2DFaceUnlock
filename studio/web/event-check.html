@@ -1,0 +1,29 @@
+<dialog id="event-check" aria-labelledby="event-title" aria-describedby="event-intro">
+  <div class="event-head">
+    <h2 id="event-title" tabindex="-1" autofocus>事件采样</h2>
+    <button id="event-close" aria-label="关闭事件采样"><svg><use href="#close"/></svg></button>
+  </div>
+  <div class="event-body">
+    <p id="event-intro">每个点代表一帧，底色标出事件持续的区间。选一行，查看前后两帧。</p>
+    <div class="event-controls">
+      <div id="event-options" role="group" aria-label="选择要核对的事件"></div>
+      <label>动图<select id="event-fps" aria-label="动图取帧速度">
+        <option value="15">15 fps</option><option value="30">30 fps</option>
+      </select></label>
+    </div>
+    <div class="event-summary" role="status" aria-atomic="true">
+      <strong id="event-window"></strong><span id="event-coverage"></span>
+    </div>
+    <div class="event-axis" aria-hidden="true"><span id="event-left"></span><span id="event-right"></span></div>
+    <div id="event-rows" role="group" aria-label="帧记录与导出方式"></div>
+    <div class="event-details">
+      <p id="event-description" aria-live="polite"></p>
+      <div id="event-jumps"></div>
+    </div>
+    <p class="event-method">偏移按动画时刻计算，从事件起点数到区间内首帧。动图两行使用同一时序，按所选帧率计算。CSV 包含全部事件的帧号和时刻。</p>
+  </div>
+  <div class="event-actions">
+    <button id="event-csv" class="outline"><svg><use href="#download"/></svg>导出事件 CSV</button>
+    <button id="event-save" class="primary">保存离线报告</button>
+  </div>
+</dialog>

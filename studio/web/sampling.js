@@ -44,7 +44,7 @@ globalThis.MotionSamples=(()=>{
     return times;
   }
 
-  function plan(scene,fps,ready,align) {
+  function events(scene,ready) {
     const {failure,retry,success,end}=scene;
     const cues=[];
     if(failure>=0) {
@@ -53,17 +53,24 @@ globalThis.MotionSamples=(()=>{
         {key:'retry',label:'重试',at:retry});
     }
     cues.push({key:'success',label:'成功',at:success});
-    const boundaries=[...new Set([...cues.map(cue=>cue.at),end])];
-    const times=align?split(boundaries,Math.round(end*fps/1000)):uniform(end,fps);
     for(const [i,cue] of cues.entries()) {
-      const until=boundaries.find(t=>t>cue.at);
-      // Simultaneous events share the state drawn by the editor. A fixed
-      // grid can skip a whole state, even if it has a later frame nearby.
       cue.shared=cues[i+1]?.at===cue.at;
-      cue.index=times.findIndex(t=>t>=cue.at && t<until);
+      cue.until=cues.find(next=>next.at>cue.at)?.at??end;
+    }
+    return cues;
+  }
+
+  function plan(scene,fps,ready,align) {
+    const cues=events(scene,ready);
+    const boundaries=[...new Set([...cues.map(cue=>cue.at),scene.end])];
+    const times=align?split(boundaries,Math.round(scene.end*fps/1000)):uniform(scene.end,fps);
+    for(const cue of cues) {
+      // Simultaneous events share the final state. The end marker closes
+      // the last frame but never supplies a sample of its own.
+      cue.index=times.findIndex(t=>t>=cue.at && t<cue.until);
       cue.sample=times[cue.index];
     }
     return {times,cues};
   }
-  return {plan,uniform};
+  return {plan,uniform,events};
 })();

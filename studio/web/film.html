@@ -1,0 +1,49 @@
+<dialog id="film" aria-labelledby="film-name">
+  <div class="dialog-top">
+    <div><h2 id="film-name">逐帧验片</h2><div id="film-format"></div></div>
+    <button id="film-exit">返回</button>
+  </div>
+  <p id="film-state" role="status"></p>
+  <section id="film-bench" hidden>
+    <div class="film-preview">
+      <div class="film-image">
+        <canvas id="film-screen" role="img" aria-label="按原文件还原的画面"></canvas>
+        <div id="film-area" aria-hidden="true" hidden></div>
+      </div>
+      <div class="film-modes">
+        <div class="tabs" role="group" aria-label="查看方式">
+          <button id="film-full" aria-pressed="true">完整画面</button>
+          <button id="film-patch" aria-pressed="false">本帧更新</button>
+        </div>
+        <button id="film-save">存为 PNG</button>
+      </div>
+    </div>
+    <div class="film-data">
+      <div id="film-events" aria-label="跳到事件" role="group"></div>
+      <p id="film-event" aria-live="polite"></p>
+      <div class="film-step">
+        <button id="film-earlier" aria-label="上一帧"><svg><use href="#prev"/></svg></button>
+        <div id="film-current" aria-live="polite"></div>
+        <button id="film-later" aria-label="下一帧"><svg><use href="#next"/></svg></button>
+      </div>
+      <div class="film-timeline">
+        <canvas id="film-bars" aria-hidden="true"></canvas>
+        <input id="film-seek" type="range" aria-label="选择动图帧" min="1" step="1" value="1">
+      </div>
+      <div class="film-tools">
+        <button id="film-cover" aria-pressed="false">查看封面</button>
+        <button id="film-peak">最大增量帧</button>
+      </div>
+      <dl id="film-facts">
+        <div><dt>动画时钟</dt><dd id="film-hold"></dd></div>
+        <div><dt>播放时长</dt><dd id="film-duration"></dd></div>
+        <div><dt>更新区域</dt><dd id="film-box"></dd></div>
+        <div><dt>压缩图像</dt><dd id="film-bytes"></dd></div>
+      </dl>
+    </div>
+    <div class="film-end">
+      <p id="film-result"></p>
+      <button id="film-csv">导出帧表 CSV</button>
+    </div>
+  </section>
+</dialog>

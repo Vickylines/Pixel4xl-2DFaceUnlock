@@ -50,6 +50,8 @@ Gradle 的 `syncRenderer` 从主应用复制绘图源码到构建目录。演示
 
 点「导出记录」保存当前样式，点「导出整组」保存同一时序的全部测量结果。文件包含相对时间、样式、系统 API 级别和计数。自定义时序同时保留事件时刻。详见[文件格式](inspection/README.md)。
 
+[8 毫秒重试实测](../studio/docs/events.md)在同一台 Android 15 模拟器上逐次移动重试起点，分别记录四款动画。下载实验室后，打开 `pixel-motion-events.html`，点选一个格子，查看这个区间前后的帧号和采样时刻。
+
 ## 构建与验证
 
 使用 JDK 17 和 Android SDK 36。演示支持 Android 10 及以上版本，Windows 将 `./gradlew` 换为 `gradlew.bat`。

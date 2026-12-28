@@ -2,13 +2,14 @@
 
 [下载离线演示](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/codex/portfolio-20261226/studio/docs/Pixel-Motion-Studio.zip)　[安装 Android 演示](../showcase/README.md)　[查看画面对照](inspection/README.md)
 
-解压后可直接打开以下四个离线网页。
+解压后可直接打开以下五个离线网页。
 
 | 文件 | 体验 |
 | --- | --- |
 | `pixel-motion.html` | 调整失败、重试和成功的时刻，导出截图和动图 |
 | `pixel-motion-alignment.html` | 查看一次相差 168 毫秒的采样，切换样式后找回原帧 |
 | `pixel-motion-sampling.html` | [保留 8 毫秒的重试](docs/sampling.md)，把导出的 PNG 拖回实验室继续编辑 |
+| `pixel-motion-events.html` | [移动重试起点](docs/events.md)，查看三轮 Android 采样和逐帧报告 |
 | `pixel-motion-check.html` | 按 Android 记录的 216 个时刻重绘轻锁阴影，检查修复前后的轮廓 |
 
 ![四款同步播放，时间轴可单独调整失败、重试和成功](../assets/motion-studio.png)
@@ -23,13 +24,23 @@
 
 点「保存演示」生成可编辑的 HTML，也可导出截图或循环动图。动图目标帧率为每秒 15 或 30 帧，速度沿用当前播放设置。点选事件可设置封面。系统开启减少动态效果时，页面先显示静止画面。
 
+## 检查实际导出的帧
+
+在 `pixel-motion-sampling.html` 中点「导出画面」。先沿用等间隔，生成动图并点「逐帧验片」。第 29 帧从 1867 毫秒开始，第 30 帧到 1933 毫秒才出现。重试在 1920 毫秒开始，1928 毫秒就结束了。
+
+返回「重新设置」，选「对齐事件」，用重试做封面，再次生成。第 30 帧从 1920 毫秒开始，时长 8 毫秒，半速播放为 16 毫秒。切换「本帧更新」查看本次写入的部分。浅色框表示更新区域，透明像素沿用上一帧。
+
+也可以把原动图拖回编辑器，点「检查原动图」。方向键逐帧移动。「最大增量帧」会在首帧之后找到压缩数据最多的一帧。可以下载所选画面和整段的 CSV 帧表。帧表分开记录动画时钟和播放时长，单独保存的封面由「查看封面」打开。
+
 ## 两次采样为什么相差 168 毫秒
 
-打开 `pixel-motion-alignment.html`。聚焦的第 104 帧在 1.715 秒，灵动岛相邻两帧在 1.533 和 1.883 秒。后一帧更近，但此时已越过 1.800 秒的重试起点。中间的图把灵动岛重绘到 1.715 秒，便于区分样式和时间的影响。
+打开 `pixel-motion-alignment.html`。聚焦的第 104 帧在 1.715 秒，灵动岛相邻两帧在 1.533 和 1.883 秒。后一帧更近，但此时已越过 1.800 秒允许上滑的门槛。这段记录在 1.920 秒上滑重试。中间的图把灵动岛重绘到 1.715 秒，便于区分样式和时间的影响。
 
 ![聚焦基准帧、灵动岛同刻重绘与实际采样时刻](../assets/motion-alignment.png)
 
 点「回到基准帧」，依次选择灵动岛、面容光环、轻锁和聚焦。逐次对齐上一款的采样会落到第 114 帧。现在每次都按基准时间查找，回到原记录时直接取第 104 帧，即使两帧共享同一毫秒也能找回原帧。
+
+从实验室首页点「手机实测」「体验模拟器样本」「最大偏差」，会以第一款面容光环为基准。它和聚焦的第 104 帧都在 1.715 秒。点「回到基准帧」时观察样式和帧号，便能区分这两条记录。
 
 [回归测试](tests/align.test.mjs)用四份 Android 15 模拟器记录共 1,134 帧作起点。每一帧依次切换其余三款，再回到原样式。六种顺序共 6,804 条路径，按上一款取近值时有 756 条偏离原帧，固定基准后全部返回原帧。
 
@@ -99,6 +110,10 @@ node tests/movie.mjs --pulse
 node tests/movie.mjs --pulse --uniform
 node tests/cover.mjs
 node tests/reopen.mjs
+node tests/film.mjs
+node tests/pulse.mjs
+node tests/pulse-browser.mjs
+node tests/pulse-exports.mjs
 node tests/cue-sweep.mjs
 node tests/case.mjs
 node tests/benchmark.mjs --compare

@@ -10,6 +10,22 @@ class DeviceLab {
     this.hz=0;
     this.examples=JSON.parse(this.$('samples').textContent);
     const $=this.$;
+    this.events=new EventCheck({
+      ready:editor.ready,save:editor.save,saveReport:editor.saveReport,
+      jump:(trace,index)=>{
+        this.present(this.traces.indexOf(trace),new MotionTrace.FramePoint(trace,index),true);
+        this.reveal();
+        $('frame-chart').focus({preventScroll:true});
+      },
+      edit:(at,fps,aligned)=>{
+        this.edit(this.trace.scene,this.trace.style,at,{speed:1,output:{fps,aligned,columns:1}});
+        $('media').click();
+      }
+    });
+    $('event-open').onclick=()=>{
+      this.pause();
+      this.events.open(this.records,this.trace);
+    };
     this.plates=new FrameAlignment(editor);
     this.pair=new FramePair(()=>this.pause(),editor.save,editor.paint);
     this.graph=new FrameChart($('frame-chart'),$('zoom-axis'),at=>this.jump(at));
@@ -122,7 +138,7 @@ class DeviceLab {
       const data=await MotionData.open(files,this.editor.ready);
       if(this.pending!==request || !this.editor.canOpen()) return;
       if(data.traces) this.append(data.traces,data.selection,data.point);
-      else this.edit(data.scene,data.style,data.time??data.scene.success,data);
+      else this.edit(data.scene,data.style,data.time??data.scene.success,data,data.output?files[0]:null);
     } catch(error) {
       if(this.pending===request) this.editor.toast(error.message);
     }
@@ -191,10 +207,12 @@ class DeviceLab {
     if(this.inspecting) this.$('frame-chart').focus({preventScroll:true});
   }
 
-  edit(scene,view,time,{speed,output}={}) {
+  edit(scene,view,time,{speed,output}={},original) {
     this.snapshot();
     this.backup=this.previous;
     this.$('previous-edit').hidden=false;
+    this.$('film-original').hidden=!original;
+    this.$('film-original').onclick=original?()=>this.editor.inspectOriginal(original):null;
     this.$('previous-edit').querySelector('span').textContent=output?'正在编辑动图的原始时序':'正在编辑导入的时序';
     this.leave({scene,view,time,speed,output,playing:false});
     this.reveal();
@@ -202,6 +220,7 @@ class DeviceLab {
 
   undo() {
     this.$('previous-edit').hidden=true;
+    this.$('film-original').onclick=null;
     this.editor.restore(this.backup);
     this.backup=null;
   }
@@ -294,7 +313,7 @@ class DeviceLab {
     return {
       items:this.traces.map(t=>t.sample?t.style:MotionData.documentOf(t)),
       selection:this.selection,cursor:this.cursor,hz:this.hz,zoom:this.graph.zoom,
-      ...MotionData.referenceOf(this.traces,this.point),
+      ...MotionData.referenceOf(this.traces,this.point),events:this.events.saved(),
       comparison:this.pair.mode,divider:this.pair.split.valueAsNumber,anchor:this.graph.anchor
     };
   }
@@ -312,7 +331,8 @@ class DeviceLab {
     const point=report.referenceRecord===undefined?
       new MotionTrace.FramePoint(traces[report.selection],report.cursor):MotionData.referenceFrom(traces,report);
     this.present(report.selection,point,report.zoom,report.anchor);
-    if(this.trace!==point.source) this.plates.lead();
+    if(report.events) this.events.open(this.records,this.trace,report.events);
+    else if(this.trace!==point.source) this.plates.lead();
   }
 
   value(id,ns,unit='ms') {
