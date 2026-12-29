@@ -1,7 +1,7 @@
 (async function editMotion() {
   const $=selector=>document.querySelector(selector);
   const initial=JSON.parse($('#setting').textContent);
-  const embedded=initial.review?MotionFilmArchive.take():null;
+  const embedded=initial.review||initial.refresh?MotionFilmArchive.take():null;
   const template='<!doctype html>\n'+document.documentElement.outerHTML;
   function documentCopy(config) {
     const data=JSON.stringify(config).replaceAll('<','\\u003c');
@@ -333,7 +333,7 @@
   position(time);
   if(embedded) {
     pause();
-    void inspectFilm(embedded[0],undefined,embedded[1],initial.review);
+    void inspectFilm(embedded[0],undefined,initial.review?embedded[1]:null,initial.review,initial.refresh);
   } else if(initial.report) device.restore(initial.report);
   else if(!reduced.matches && (initial.playing??true)) start(); else pause();
   document.documentElement.dataset.ready='true';

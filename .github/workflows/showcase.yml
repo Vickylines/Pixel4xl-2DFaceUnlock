@@ -112,6 +112,8 @@ jobs:
           node tests/film.mjs
           node tests/film-compare.mjs
           node tests/film-reopen.mjs
+          node tests/refresh.mjs
+          node tests/refresh-sweep.mjs
           node tests/pulse-exports.mjs --shifts 0,6,13
           node tests/android.mjs
           node tests/atlas.mjs
@@ -210,6 +212,8 @@ jobs:
           node tests/film.mjs
           node tests/film-compare.mjs
           node tests/film-reopen.mjs
+          node tests/refresh.mjs
+          node tests/refresh-sweep.mjs
           node tests/pulse-exports.mjs --shifts 0,6,13
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

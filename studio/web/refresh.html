@@ -1,0 +1,69 @@
+<dialog id="refresh" aria-labelledby="refresh-name">
+  <div class="dialog-top">
+    <div><h2 id="refresh-name">屏幕取帧</h2><p id="refresh-info"></p></div>
+    <button id="refresh-exit" autofocus>返回验片</button>
+  </div>
+  <div class="rf-layout">
+    <section class="rf-stage" aria-label="查看刷新时刻">
+      <div class="rf-image"><canvas id="refresh-frame" role="img"></canvas></div>
+      <div class="rf-caption"><strong id="refresh-picture"></strong><span id="refresh-time"></span></div>
+      <div id="refresh-strip" role="group" aria-label="事件附近的五次刷新"></div>
+      <div class="rf-result" role="status" aria-atomic="true">
+        <strong id="refresh-status"></strong>
+        <span id="refresh-tally"></span>
+      </div>
+    </section>
+    <section class="rf-controls" aria-label="模拟条件">
+      <div class="rf-choice">
+        <label>跟踪 <select id="refresh-subject"></select></label>
+        <label>试播速度 <select id="refresh-rate">
+          <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+          <option value="1">1×</option><option value="2">2×</option>
+        </select></label>
+      </div>
+      <div class="rf-readout"><span id="refresh-window"></span><strong id="refresh-duration"></strong></div>
+      <h3 id="refresh-title">不同刷新率下，首轮有多大机会看到？</h3>
+      <div id="refresh-chart" role="group" aria-labelledby="refresh-title"></div>
+      <p class="rf-legend" id="refresh-legend">按首次刷新均匀分布计算。次数为每轮取到目标的范围。</p>
+      <div class="rf-readout">
+        <label for="refresh-phase">首次刷新等待</label><strong id="refresh-shift"></strong>
+      </div>
+      <div id="refresh-meter">
+        <div id="refresh-track" aria-hidden="true"></div>
+        <input id="refresh-phase" type="range" min="0" max="1999" step="1" value="0">
+      </div>
+      <div class="rf-controls-row">
+        <div class="rf-key"><span>本轮看到</span><span>错过</span></div>
+        <button id="refresh-jump"></button>
+      </div>
+      <div class="rf-advice" id="refresh-advice">
+        <span id="refresh-tip"></span>
+        <button id="refresh-adjust"></button>
+      </div>
+      <div class="rf-controls-row rf-round">
+        <div>
+          <strong id="refresh-loop"></strong>
+          <p id="refresh-cycle"></p>
+        </div>
+        <div class="rf-step">
+          <button id="refresh-before" aria-label="上一轮"><svg><use href="#prev"/></svg></button>
+          <button id="refresh-after" aria-label="下一轮"><svg><use href="#next"/></svg></button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="rf-footer">
+    <button id="refresh-back">定位到这帧</button>
+    <button id="refresh-csv">导出取帧表</button>
+    <button id="refresh-export"></button>
+    <button id="refresh-share" class="primary">保存模拟</button>
+  </div>
+  <p id="refresh-error" role="alert" hidden></p>
+  <details id="refresh-notes"><summary>固定刷新模拟怎么算？</summary>
+    <p>屏幕按选定频率匀速刷新。首次刷新可以落在一个刷新周期里的任何时刻。拖动滑块改变这个起点，色带随轮次更新。计算采用原动图里的帧时长，试播速度只影响这次模拟。</p>
+    <p>每次刷新取此刻轮到的那一帧。恰好遇到两帧的交界时取后一帧。事件包含在这段时间里采样的各帧，跨过整段的动图会显示「缺帧」。独立封面单独存放。</p>
+    <p>循环播放时屏幕保持原来的节奏。动图再次从头开始，首次刷新的位置可能改变。这里统计节奏重合前的完整一组循环。实际设备还受解码、合成和播放软件影响。</p>
+    <p>「另存动图」沿用原图的封面和每帧压缩图像，只调整播放速度。刷新率、起点和轮次随「保存模拟」导出的网页一起保留。</p>
+    <p>导出的表格用一个刷新周期的两千分之一表示起点。firstPhase2000 是第一次开始时的位置，loopPhase2000 是当前轮的位置，coveredPhases2000 是能看到该帧的起点数。</p>
+  </details>
+</dialog>

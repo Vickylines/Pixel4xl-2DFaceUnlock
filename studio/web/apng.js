@@ -226,5 +226,19 @@ globalThis.MotionPng=(()=>{
   function tile(width,height,bytes) {
     return new Blob([signature,header(width,height),chunk('IDAT',bytes),chunk('IEND')],{type:'image/png'});
   }
-  return {encode,readSettings,canOverlap,crc,tile};
+  // Keep the original poster and compressed tiles. Only the display
+  // clock and the matching Studio settings change. The index belongs
+  // to a file already read and checked by MotionFilm.open.
+  function retime(file,metadata,frames,document) {
+    const parts=[file.slice(0,metadata.from),settings(document)];
+    let start=metadata.to;
+    for(const [i,frame] of frames.entries()) {
+      const clock=control(2*i,frame,frame.ms,document.rate);
+      parts.push(file.slice(start,frame.controlAt),clock);
+      start=frame.controlAt+clock.byteLength;
+    }
+    parts.push(file.slice(start));
+    return new Blob(parts,{type:'image/png'});
+  }
+  return {encode,readSettings,canOverlap,crc,tile,retime};
 })();

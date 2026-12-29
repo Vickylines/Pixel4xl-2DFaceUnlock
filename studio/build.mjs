@@ -8,18 +8,18 @@ import {renderer,source,hints,licenseText} from './code.mjs';
 
 const license=await licenseText();
 const programs=['scenario','motion-data','axis','frame-chart','pixels','raster','pair','alignment','device','sheet-layout','stage','durations','timeline','sampling','coverage','event-check','apng','film-reader','film-painter',
-  'film-diff','film-pixels','film-scan','film-chart','film-archive','film-view','film-compare','film-inspector','poster','media','editor'];
+  'film-diff','film-pixels','film-scan','film-chart','film-archive','film-view','film-compare','refresh','refresh-view','film-inspector','poster','media','editor'];
 const body=[await renderer(),await source('../showcase/inspection/trace.js'),
   ...await Promise.all(programs.map(name=>source('web/'+name+'.js')))].join('\n;\n');
 const css=[await hints(),await source('web/style.css'),await source('web/media.css'),await source('web/frame-chart.css'),await source('web/device.css'),await source('web/event-check.css'),await source('web/film.css'),
-  await source('web/film-compare.css')].join('\n');
+  await source('web/film-compare.css'),await source('web/refresh.css')].join('\n');
 const [panel,details]=(await source('web/device.html')).split('<!-- lower -->');
 const examples=await Promise.all([0,1,2,3].map(async i=>{
   const value=JSON.parse(await source('samples/'+i+'.json'));
   return MotionData.documentOf(MotionData.traceFrom(value,650));
 }));
 const eventDialog=await source('web/event-check.html');
-const filmDialog=await source('web/film.html')+await source('web/film-compare.html');
+const filmDialog=await source('web/film.html')+await source('web/film-compare.html')+await source('web/refresh.html');
 const html=(await source('web/index.html'))
   .replace('<!-- film -->',()=>filmDialog.trimEnd())
   .replace('<!-- event-check -->',()=>eventDialog.trimEnd())
@@ -46,11 +46,16 @@ const clips=await Promise.all(['uniform','aligned'].map(id=>
 const review={cell:0,time:pulse.success,center:pulse.success};
 const proof=await MotionFilmArchive.pack(example({...sampling,review}),clips.map(bytes=>new Blob([bytes])),
   new AbortController().signal,async blob=>Buffer.from(await blob.arrayBuffer()).toString('base64'));
+const refresh={hz:60,speed:.5,initial:720,loop:0,frame:29,subject:2,slot:231};
+const display=await MotionFilmArchive.pack(
+  example({...sampling,output:{...sampling.output,aligned:true},refresh}),[new Blob([clips[1]])],
+  new AbortController().signal,async blob=>Buffer.from(await blob.arrayBuffer()).toString('base64'));
 const files={
   'pixel-motion.html':html,
   'pixel-motion-alignment.html':example(start),
   'pixel-motion-sampling.html':example(sampling),
   'pixel-motion-proof.html':await proof.text(),
+  'pixel-motion-refresh.html':await display.text(),
   'pixel-motion-events.html':await pulseStudy(html),
   'retry-scene.json':JSON.stringify(MotionData.documentFor(focus.scene,focus.style))+'\n',
   'retry-comparison.json':JSON.stringify(MotionData.comparisonOf(traces,other,point))+'\n'

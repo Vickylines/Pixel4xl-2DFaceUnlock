@@ -29,6 +29,8 @@
 #film-facts div{flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 0;gap:3px 6px}
 #film-facts dt{color:var(--muted)}
 #film-facts dd{margin:0;text-align:right}
+.film-end button{flex:none}
+#film-refresh{color:var(--mint)}
 .film-end{grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px}
 #film .film-end p{font-size:13px;line-height:1.55;color:var(--muted)}
 #film-result[data-change]{color:#ffc49b!important}

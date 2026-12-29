@@ -50,7 +50,9 @@ globalThis.MotionFilm=(()=>{
     const control=await block('acTL',8);
     const {times}=MotionSamples.plan(scene,fps,ready,aligned);
     if(control.byteLength!==8 || control.getUint32(0)!==times.length-1) fail('请检查动图帧数');
+    const from=cursor;
     await block('iTXt',4096);
+    const metadata={from,to:cursor};
 
     async function tile(w,h,seq) {
       // zlib input is at most four bytes per pixel plus one filter per
@@ -69,6 +71,7 @@ globalThis.MotionFilm=(()=>{
     let elapsed=0;
     for(let i=0;i<times.length-1;i++) {
       part='第 '+(i+1)+' 帧';
+      const controlAt=cursor;
       const row=await block('fcTL',26);
       if(row.byteLength!==26 || row.getUint32(0)!==2*i) fail('控制序号不连续');
       const w=row.getUint32(4),h=row.getUint32(8),x=row.getUint32(12),y=row.getUint32(16);
@@ -76,7 +79,7 @@ globalThis.MotionFilm=(()=>{
       if(row.getUint8(24)!==0 || row.getUint8(25)!==Number(i!==0)) fail('帧合成方式已改变');
       const ms=row.getUint16(20);
       if(!ms || row.getUint16(22)!==1000*speed) fail('帧时长与播放倍率不匹配');
-      frames.push({x,y,w,h,at:elapsed,ms,...await tile(w,h,2*i+1)});
+      frames.push({x,y,w,h,at:elapsed,ms,controlAt,...await tile(w,h,2*i+1)});
       elapsed+=ms;
     }
     part='文件末尾';
@@ -90,7 +93,9 @@ globalThis.MotionFilm=(()=>{
     }));
     const compressed=frame=>read(frame.position,frame.length);
     const raster=async frame=>MotionPng.tile(frame.w,frame.h,await compressed(frame));
-    return {file,scene,style,columns,poster,frames,width,height,elapsed,events,fps,speed,aligned,difference,compressed,raster};
+    const atRate=rate=>MotionPng.retime(file,metadata,frames,
+      MotionData.loopDocument(scene,style,columns,poster.at,{fps,aligned,rate}));
+    return {file,scene,style,columns,poster,frames,width,height,elapsed,events,fps,speed,aligned,difference,compressed,raster,atRate};
   }
 
   function csv({frames,speed,width,height}) {

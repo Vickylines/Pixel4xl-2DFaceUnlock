@@ -2,7 +2,7 @@
 
 [下载离线演示](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/codex/portfolio-20261226/studio/docs/Pixel-Motion-Studio.zip)　[安装 Android 演示](../showcase/README.md)　[查看画面对照](inspection/README.md)
 
-解压后可直接打开以下六个离线网页。
+解压后可直接打开以下七个离线网页。
 
 | 文件 | 体验 |
 | --- | --- |
@@ -11,6 +11,7 @@
 | `pixel-motion-proof.html` | [对照两份原图](docs/film-review.md)，拖动时间轴查看相差的 5 毫秒 |
 | `pixel-motion-sampling.html` | [保留 8 毫秒的重试](docs/sampling.md)，把导出的 PNG 拖回实验室继续编辑 |
 | `pixel-motion-events.html` | [移动重试起点](docs/events.md)，查看三轮 Android 采样和逐帧报告 |
+| `pixel-motion-refresh.html` | [模拟屏幕刷新](docs/display.md)，找出能看到短暂重试的播放速度 |
 | `pixel-motion-check.html` | 按 Android 记录的 216 个时刻重绘轻锁阴影，检查修复前后的轮廓 |
 
 ![四款同步播放，时间轴可单独调整失败、重试和成功](../assets/motion-studio.png)
@@ -32,6 +33,14 @@
 ![在最大差异处放大时间轴，查看第 29 帧与第 31 帧的差异](docs/film-pair.png)
 
 可以同时拖入两份动图，或在「逐帧验片」中点「对照另一种采样」。[查看计算方法、完整帧表和三种浏览器的复测结果](docs/film-review.md)。
+
+## 哪一轮能看到重试
+
+打开 `pixel-motion-refresh.html`。60 Hz 下，画面从第 29 帧直接跳到第 31 帧。点右箭头到下一轮，第 30 帧就会出现。改成原速，看看 60 Hz 和 120 Hz 下分别有多少起始时刻能取到这一帧。
+
+![首次刷新等待 6 毫秒，第一轮错过第 30 帧](docs/refresh.png)
+
+点「用 0.25×」，再点「另存 0.25× 动图」。封面和每一帧沿用原文件的压缩图像。点「保存模拟」可以把原动图、选中的刷新编号和各项设置一起发给同事。[查看计算方法与复测数据](docs/display.md)
 
 ## 检查实际导出的帧
 
@@ -122,6 +131,8 @@ node tests/reopen.mjs
 node tests/film.mjs
 node tests/film-compare.mjs
 node tests/film-reopen.mjs
+node tests/refresh.mjs
+node tests/refresh-sweep.mjs
 node tests/pulse.mjs
 node tests/pulse-browser.mjs
 node tests/pulse-exports.mjs

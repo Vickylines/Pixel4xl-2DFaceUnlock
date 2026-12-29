@@ -11,7 +11,7 @@ function filmInspector(ready,save,documentCopy) {
   const clip=(n,max)=>Math.max(0,Math.min(max,n));
   $('exit').onclick=()=>dialog.close();
 
-  function watch(film,signal,other,review) {
+  function watch(film,signal,other,review,refresh) {
     const {poster,frames,width,height,events,elapsed,speed,fps,aligned,difference}=film;
     const paint=filmPainter(film,signal);
     screen.width=width;
@@ -133,6 +133,8 @@ function filmInspector(ready,save,documentCopy) {
       draw();
     }
     const move=to=>choose(clip(to,frames.length-1));
+    const openRefresh=refreshViewer(film,signal,save,documentCopy,move);
+    $('refresh').onclick=()=>openRefresh(index,selection);
     $('cover').onclick=()=>choose(-1);
     $('earlier').onclick=()=>move(index-1);
     $('later').onclick=()=>move(index+1);
@@ -168,10 +170,15 @@ function filmInspector(ready,save,documentCopy) {
     }
     // A shared review opens straight into the two-file view. Decode the
     // large sheet only if the reader returns to the single-file inspector.
-    if(other) openPair(start.at); else choose(jump(start),start);
+    if(other) openPair(start.at);
+    else if(refresh) {
+      const event=events[refresh.subject];
+      choose(event?jump(event):refresh.frame,event);
+      openRefresh(index,selection,refresh);
+    } else choose(jump(start),start);
   }
 
-  return async function inspect(file,done=()=>{},other,review) {
+  return async function inspect(file,done=()=>{},other,review,refresh) {
     active?.abort();
     const session=active=new AbortController();
     const {signal}=session;
@@ -184,7 +191,7 @@ function filmInspector(ready,save,documentCopy) {
       session.abort();
       active=null;
       dialog.onclose=dialog.onkeydown=seek.oninput=null;
-      for(const key of ['cover','earlier','later','peak','full','patch','save','csv','compare']) $(key).onclick=null;
+      for(const key of ['cover','earlier','later','peak','full','patch','save','csv','compare','refresh']) $(key).onclick=null;
       $('events').replaceChildren();
       screen.width=bars.width=0;
       delete screen.dataset.frame;
@@ -197,7 +204,7 @@ function filmInspector(ready,save,documentCopy) {
       signal.throwIfAborted();
       $('state').hidden=true;
       $('bench').hidden=false;
-      watch(film,signal,other,review);
+      watch(film,signal,other,review,refresh);
     } catch(error) {
       if(!signal.aborted) set('state',error.message);
     }

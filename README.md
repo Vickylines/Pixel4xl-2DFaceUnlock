@@ -28,6 +28,8 @@
 
 打开 `pixel-motion-proof.html`，在 1,928 毫秒[对照两份原图](studio/docs/film-review.md)。左侧还在提示上滑，右侧已经成功。可以逐毫秒移动时间轴，保存当前对照图或整份交互报告。
 
+打开 `pixel-motion-refresh.html`，看第 30 帧为什么会在 [60 Hz 模拟中消失](studio/docs/display.md)。向左挪一格，比较首次刷新差了多少时间。选用 0.25 倍速，另存一份节奏更慢的动图。
+
 打开 `pixel-motion-check.html`，浏览器会按 Android 记录的 216 个时刻重绘轻锁。点「查看 3.200 秒」，橙色标出原版阴影少画的像素。切换到「窗口耗时」，可以查看同一帧的绘制、GPU 和系统预算。
 
 ![第 145 帧的 Android 参考图、原版阴影和修复结果](assets/motion-shadow.png)

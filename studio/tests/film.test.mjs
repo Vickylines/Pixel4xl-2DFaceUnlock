@@ -80,6 +80,10 @@ test('a different hold with a valid checksum is reported from the file, independ
   assert.equal(film.difference,28);
   assert.equal(film.elapsed,4888);
   assert.equal(film.frames[29].at,1928);
+  const retimed=await input(film.atRate(.25));
+  assert.equal(retimed.difference,28);
+  assert.equal(retimed.frames[29].at,1928);
+  assert.equal(retimed.speed,.25);
   assert.equal(film.events.find(e=>e.key==='retry').match.count,0);
 });
 
