@@ -1,11 +1,11 @@
-"""Package the editor, four replayable cases and their numeric transfer samples."""
+"""Package the editor, five replayable cases and their numeric transfer samples."""
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
 FILES = ("pixel-motion.html", "pixel-motion-alignment.html", "pixel-motion-check.html",
-         "pixel-motion-sampling.html", "pixel-motion-events.html",
+         "pixel-motion-sampling.html", "pixel-motion-events.html", "pixel-motion-proof.html",
          "retry-scene.json", "retry-comparison.json")
 DESTINATION = ROOT / "docs" / "Pixel-Motion-Studio.zip"
 

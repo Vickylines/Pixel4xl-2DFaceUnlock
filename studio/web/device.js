@@ -137,7 +137,8 @@ class DeviceLab {
     try {
       const data=await MotionData.open(files,this.editor.ready);
       if(this.pending!==request || !this.editor.canOpen()) return;
-      if(data.traces) this.append(data.traces,data.selection,data.point);
+      if(data.movies) this.editor.inspectOriginal(...data.movies);
+      else if(data.traces) this.append(data.traces,data.selection,data.point);
       else this.edit(data.scene,data.style,data.time??data.scene.success,data,data.output?files[0]:null);
     } catch(error) {
       if(this.pending===request) this.editor.toast(error.message);

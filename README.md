@@ -26,6 +26,8 @@
 
 打开 `pixel-motion-sampling.html`，点「导出画面」和「对齐事件」。[8 毫秒的重试](studio/docs/sampling.md)出现在第 30 帧，下一帧就是成功。保存动图，再将 PNG 拖回实验室继续编辑。
 
+打开 `pixel-motion-proof.html`，在 1,928 毫秒[对照两份原图](studio/docs/film-review.md)。左侧还在提示上滑，右侧已经成功。可以逐毫秒移动时间轴，保存当前对照图或整份交互报告。
+
 打开 `pixel-motion-check.html`，浏览器会按 Android 记录的 216 个时刻重绘轻锁。点「查看 3.200 秒」，橙色标出原版阴影少画的像素。切换到「窗口耗时」，可以查看同一帧的绘制、GPU 和系统预算。
 
 ![第 145 帧的 Android 参考图、原版阴影和修复结果](assets/motion-shadow.png)

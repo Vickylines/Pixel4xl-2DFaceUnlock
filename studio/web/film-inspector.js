@@ -1,5 +1,7 @@
-function filmInspector(ready,save) {
+function filmInspector(ready,save,documentCopy) {
   const dialog=document.getElementById('film');
+  const compare=filmComparison(ready,save,documentCopy);
+  let active;
   const $=key=>document.getElementById('film-'+key);
   const screen=$('screen'),bars=$('bars'),seek=$('seek');
   const set=(key,value)=>$(key).textContent=value;
@@ -9,7 +11,7 @@ function filmInspector(ready,save) {
   const clip=(n,max)=>Math.max(0,Math.min(max,n));
   $('exit').onclick=()=>dialog.close();
 
-  function watch(film,signal) {
+  function watch(film,signal,other,review) {
     const {poster,frames,width,height,events,elapsed,speed,fps,aligned,difference}=film;
     const paint=filmPainter(film,signal);
     screen.width=width;
@@ -22,6 +24,13 @@ function filmInspector(ready,save) {
     set('result',difference<0?'文件中的每一帧都与采样计划一致。动画时钟 '+clock(elapsed)+'，播放 '+clock(elapsed/speed)+'。':
       '第 '+(difference+1)+' 帧起，文件时长与采样计划出现差异。此处显示文件中的时长。');
     $('result').toggleAttribute('data-change',difference>=0);
+    let pair=other?{other,review,origin:review?'已打开报告中的两份原图。':undefined}:null;
+    $('compare').textContent='对照另一种采样';
+    $('compare').onclick=()=>{
+      const at=selection?.at??(index<0?poster:frames[index]).at;
+      if(pair && (pair.index!==index||selection)) pair.review={...pair.review,time:at};
+      openPair(at);
+    };
     $('csv').onclick=()=>save(new Blob([MotionFilm.csv(film)],{type:'text/csv;charset=utf-8'}),'动图帧表-'+fps+'fps.csv');
 
     // A new seek supersedes the one still decoding. Only a single painter
@@ -144,20 +153,38 @@ function filmInspector(ready,save) {
       screen.toBlob(image=>save(image,'动图-'+label+'.png'));
     };
     const start=events.find(e=>e.keys.includes('retry'))??events[0];
-    choose(jump(start),start);
+    function openPair(at) {
+      compare(film,at,pair,current=>{
+        if(signal.aborted) return;
+        if(current) {
+          pair=current;
+          $('compare').textContent='继续对照';
+          choose(pair.index);
+        } else if(!screen.dataset.frame) {
+          pair=null;
+          choose(jump(start),start);
+        }
+      });
+    }
+    // A shared review opens straight into the two-file view. Decode the
+    // large sheet only if the reader returns to the single-file inspector.
+    if(other) openPair(start.at); else choose(jump(start),start);
   }
 
-  return async function inspect(file,done=()=>{}) {
-    const session=new AbortController();
+  return async function inspect(file,done=()=>{},other,review) {
+    active?.abort();
+    const session=active=new AbortController();
     const {signal}=session;
     $('state').hidden=false;
     $('bench').hidden=true;
     set('format','');
     set('state','正在读取帧时长和更新区域');
     dialog.onclose=()=>{
+      if(dialog.open) return;
       session.abort();
+      active=null;
       dialog.onclose=dialog.onkeydown=seek.oninput=null;
-      for(const key of ['cover','earlier','later','peak','full','patch','save','csv']) $(key).onclick=null;
+      for(const key of ['cover','earlier','later','peak','full','patch','save','csv','compare']) $(key).onclick=null;
       $('events').replaceChildren();
       screen.width=bars.width=0;
       delete screen.dataset.frame;
@@ -168,9 +195,9 @@ function filmInspector(ready,save) {
     try {
       const film=await MotionFilm.open(file,ready,signal);
       signal.throwIfAborted();
-      watch(film,signal);
       $('state').hidden=true;
       $('bench').hidden=false;
+      watch(film,signal,other,review);
     } catch(error) {
       if(!signal.aborted) set('state',error.message);
     }

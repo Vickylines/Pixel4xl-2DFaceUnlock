@@ -54,7 +54,9 @@ test('frame records, filenames and unrelated fields stay out of saved settings',
 test('a still, a broken timing record and an invalid edit leave the caller in control',async()=>{
   const valid=await encode();
   const file=artwork(valid);
-  await assert.rejects(open([file,file],ready),/单独/);
+  assert.deepEqual((await open([file,file],ready)).movies,[file,file]);
+  await assert.rejects(open([file,file,file],ready),/单独/);
+  await assert.rejects(open([file,new File(['{}'],'report.json')],ready),/单独/);
   await assert.rejects(open([artwork(await encode(null))],ready),/原始动图/);
   await assert.rejects(open([artwork(valid.slice(0,80))],ready),/原始动图/);
   await assert.rejects(open([artwork('text')],ready),/原始动图/);

@@ -1,22 +1,25 @@
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {pulseStudy} from './build-pulse.mjs';
 import '../showcase/inspection/trace.js';
 import './web/scenario.js';
 import './web/motion-data.js';
+import './web/film-archive.js';
 import {renderer,source,hints,licenseText} from './code.mjs';
 
 const license=await licenseText();
-const programs=['scenario','motion-data','axis','frame-chart','pixels','raster','pair','alignment','device','stage','durations','timeline','sampling','coverage','event-check','apng','film-reader','film-painter','film-inspector','poster','media','editor'];
+const programs=['scenario','motion-data','axis','frame-chart','pixels','raster','pair','alignment','device','sheet-layout','stage','durations','timeline','sampling','coverage','event-check','apng','film-reader','film-painter',
+  'film-diff','film-pixels','film-scan','film-chart','film-archive','film-view','film-compare','film-inspector','poster','media','editor'];
 const body=[await renderer(),await source('../showcase/inspection/trace.js'),
   ...await Promise.all(programs.map(name=>source('web/'+name+'.js')))].join('\n;\n');
-const css=[await hints(),await source('web/style.css'),await source('web/media.css'),await source('web/frame-chart.css'),await source('web/device.css'),await source('web/event-check.css'),await source('web/film.css')].join('\n');
+const css=[await hints(),await source('web/style.css'),await source('web/media.css'),await source('web/frame-chart.css'),await source('web/device.css'),await source('web/event-check.css'),await source('web/film.css'),
+  await source('web/film-compare.css')].join('\n');
 const [panel,details]=(await source('web/device.html')).split('<!-- lower -->');
 const examples=await Promise.all([0,1,2,3].map(async i=>{
   const value=JSON.parse(await source('samples/'+i+'.json'));
   return MotionData.documentOf(MotionData.traceFrom(value,650));
 }));
 const eventDialog=await source('web/event-check.html');
-const filmDialog=await source('web/film.html');
+const filmDialog=await source('web/film.html')+await source('web/film-compare.html');
 const html=(await source('web/index.html'))
   .replace('<!-- film -->',()=>filmDialog.trimEnd())
   .replace('<!-- event-check -->',()=>eventDialog.trimEnd())
@@ -38,10 +41,16 @@ const example=config=>html.replace(/(<script id="setting"[^>]*>)[^<]*/,(_,tag)=>
 const pulse={failure:1150,retry:1920,success:1928,horizon:4880,end:4880};
 const sampling={scene:pulse,time:pulse.success,view:2,speed:.5,loop:true,playing:false,
   output:{fps:15,aligned:false,columns:1}};
+const clips=await Promise.all(['uniform','aligned'].map(id=>
+  readFile(new URL('samples/film/'+id+'.png',import.meta.url))));
+const review={cell:0,time:pulse.success,center:pulse.success};
+const proof=await MotionFilmArchive.pack(example({...sampling,review}),clips.map(bytes=>new Blob([bytes])),
+  new AbortController().signal,async blob=>Buffer.from(await blob.arrayBuffer()).toString('base64'));
 const files={
   'pixel-motion.html':html,
   'pixel-motion-alignment.html':example(start),
   'pixel-motion-sampling.html':example(sampling),
+  'pixel-motion-proof.html':await proof.text(),
   'pixel-motion-events.html':await pulseStudy(html),
   'retry-scene.json':JSON.stringify(MotionData.documentFor(focus.scene,focus.style))+'\n',
   'retry-comparison.json':JSON.stringify(MotionData.comparisonOf(traces,other,point))+'\n'

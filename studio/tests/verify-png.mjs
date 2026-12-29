@@ -3,7 +3,7 @@ import {crc32,inflateSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 
 const digest=pixels=>createHash('sha256').update(pixels).digest('hex');
-function* chunks(file) {
+export function* chunks(file) {
   assert.equal(file.readBigUInt64BE(0),0x89504e470d0a1a0an);
   for(let pos=8;pos<file.length;) {
     const len=file.readUInt32BE(pos),after=pos+8+len;
@@ -14,7 +14,7 @@ function* chunks(file) {
   }
 }
 
-function combine(canvas,width,box,zip) {
+export function combine(canvas,width,box,zip) {
   const {x,y,w,h}=box;
   const data=inflateSync(zip);
   assert.equal(data.length,(w*4+1)*h);

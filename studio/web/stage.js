@@ -48,6 +48,11 @@ function transitions(s) {
   });
 }
 
+function styleNotes(scene) {
+  if(scene.success<0) return Array.from({length:4},(_,i)=>'周期 '+art.cycle(i)+' ms');
+  return transitions(scene).map(ms=>'成功动画 '+ms+' ms');
+}
+
 class Gallery {
   constructor(root,background) {
     this.root=root;
@@ -115,11 +120,8 @@ class Gallery {
     }
   }
   annotate(s) {
-    const recording=s.success<0;
-    const lengths=recording?[]:transitions(s);
-    this.styles.forEach(({info},i)=>{
-      info.textContent=recording?'周期 '+art.cycle(i)+' ms':'成功动画 '+lengths[i]+' ms';
-    });
+    const notes=styleNotes(s);
+    this.styles.forEach(({info},i)=>{info.textContent=notes[i];});
     this.labelActions();
   }
   draw(s,t,pull) {
@@ -139,10 +141,9 @@ class FrameSheet {
     this.scene=scene;
     this.cols=columns;
     this.items=styles.map((style,i)=>({...style,i})).filter(item=>!item.button.hidden);
-    const single=columns===1;
-    const cw=this.cw=single?1120:560, ch=this.ch=single?760:540;
-    const rows=this.items.length/columns;
-    const w=this.w=columns*cw+80,h=rows*ch+142;
+    const {width:w,height:h,cells}=MotionSheet(columns);
+    this.w=w;
+    this.cells=cells;
     this.scale=scale;
     this.background=document.createElement('canvas');
     this.canvas=document.createElement('canvas');
@@ -158,25 +159,25 @@ class FrameSheet {
     ctx.fillText('锁屏动画实验室',68,69);
     ctx.textAlign='center';
     for(const [j,{label,info}] of this.items.entries()) {
-      const x=40+j%columns*cw,y=120+Math.floor(j/columns)*ch;
+      const {x,y,w,h}=cells[j];
       ctx.fillStyle='#fff';
       ctx.font='600 32px system-ui, sans-serif';
-      ctx.fillText(label,x+cw/2,y+ch-94);
+      ctx.fillText(label,x+w/2,y+h+34);
       ctx.fillStyle='#dbe7ff';
       ctx.font='24px system-ui, sans-serif';
-      ctx.fillText(info.textContent,x+cw/2,y+ch-42);
+      ctx.fillText(info.textContent,x+w/2,y+h+86);
     }
     for(const item of this.items) {
       const layer=document.createElement('canvas');
-      layer.width=Math.round(cw*scale);
-      layer.height=Math.round((ch-128)*scale);
+      layer.width=Math.round(cells[0].w*scale);
+      layer.height=Math.round(cells[0].h*scale);
       item.drawing=new StudioCanvas(layer);
       item.last={};
     }
   }
 
   render=(t)=>{
-    const {cols,cw,ch,ctx,scene,scale}=this;
+    const {cells,ctx,scene,scale}=this;
     ctx.drawImage(this.background,0,0);
     ctx.save();
     ctx.scale(scale,scale);
@@ -188,7 +189,7 @@ class FrameSheet {
     ctx.fillText(status+'   '+(t/1000).toFixed(3)+' s',this.w-68,69);
     ctx.restore();
     for(const [j,{i,drawing,last}] of this.items.entries()) {
-      const x=40+j%cols*cw,y=120+Math.floor(j/cols)*ch;
+      const {x,y}=cells[j];
       sampleFrame(drawing,i,scene,t,0,last);
       ctx.drawImage(drawing.surface,x*scale,y*scale);
     }

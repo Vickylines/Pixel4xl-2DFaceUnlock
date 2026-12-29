@@ -1,0 +1,66 @@
+<dialog id="film-diff" aria-labelledby="diff-name">
+  <div class="dialog-top">
+    <div><h2 id="diff-name">动图采样对照</h2><p id="diff-subtitle"></p></div>
+    <button id="diff-exit">返回验片</button>
+  </div>
+  <div class="diff-source">
+    <span id="diff-origin"></span>
+    <div id="diff-sources" hidden>
+      <button id="diff-original" aria-label="下载原图 A">下载 A</button>
+      <button id="diff-download" aria-label="下载原图 B">下载 B</button>
+    </div>
+    <button id="diff-choose" aria-controls="diff-report">打开另一份动图</button>
+    <input type="file" id="diff-file" hidden accept=".apng,.png,image/apng,image/png">
+  </div>
+  <div id="diff-busy" hidden>
+    <div role="status" id="diff-status"></div>
+    <progress id="diff-progress" aria-labelledby="diff-status"></progress>
+    <button id="diff-stop">取消</button>
+  </div>
+  <p role="alert" id="diff-error" hidden></p>
+  <section id="diff-report" hidden>
+    <div class="diff-picker">
+      <div id="diff-events" role="group" aria-label="按事件定位"></div>
+      <button id="diff-peak">最大差异</button>
+      <button id="diff-zoom">放大时间轴</button>
+      <select id="diff-panel" aria-label="检查的动画样式"></select>
+    </div>
+    <p id="diff-baseline" hidden></p>
+    <div class="diff-gallery" aria-busy="false">
+      <figure>
+        <figcaption><b id="diff-a-name"></b><span id="diff-a-time"></span></figcaption>
+        <canvas id="diff-a" role="img" aria-label="动图 A 的动画区域"></canvas>
+      </figure>
+      <figure>
+        <figcaption><b id="diff-b-name"></b><span id="diff-b-time"></span></figcaption>
+        <canvas id="diff-b" role="img" aria-label="动图 B 的动画区域"></canvas>
+      </figure>
+      <figure>
+        <figcaption><b id="diff-changed"></b><span id="diff-strong"></span></figcaption>
+        <canvas id="diff-map" role="img" aria-label="变化像素分布"></canvas>
+      </figure>
+    </div>
+    <div class="diff-transport">
+      <div class="diff-clock">
+        <button id="diff-prev" aria-label="上一时段"><svg><use href="#prev"/></svg></button>
+        <strong id="diff-time"></strong>
+        <button id="diff-next" aria-label="下一时段"><svg><use href="#next"/></svg></button>
+      </div>
+      <span id="diff-note" role="status"></span>
+      <div class="diff-chart">
+        <canvas id="diff-bars" width="1920" height="128" aria-hidden="true"></canvas>
+        <input id="diff-seek" type="range" min="0" step="1" aria-label="按动画时钟定位" aria-describedby="diff-explain">
+      </div>
+      <div class="diff-scale"><span id="diff-begin"></span><span id="diff-aggregate"></span><span id="diff-end"></span></div>
+    </div>
+    <div class="diff-end">
+      <p id="diff-explain">柱高按差异像素数的平方根绘制。<span class="diff-minor">青色</span>为轻微变化，<span class="diff-strong">橙色</span>为任一颜色通道相差至少 16 级。
+        <span id="diff-info">交互报告包含两份原图。</span></p>
+      <div class="diff-actions">
+        <button id="diff-png">保存对照图</button>
+        <button id="diff-csv">导出对照表 CSV</button>
+        <button id="diff-archive" aria-describedby="diff-info">保存交互报告</button>
+      </div>
+    </div>
+  </section>
+</dialog>

@@ -8,9 +8,12 @@ globalThis.MotionFilm=(()=>{
       signal.throwIfAborted();
       if(offset+length>file.size) throw Error('文件在数据块中间结束，请重新保存动图');
       if(offset<base || offset+length>base+bytes.length) {
-        base=offset;
-        bytes=new Uint8Array(await file.slice(base,base+Math.max(length,windowSize)).arrayBuffer());
+        // The inspector and the comparison viewer can read the same file
+        // concurrently. Install the offset and its contents in one turn.
+        const buffer=await file.slice(offset,offset+Math.max(length,windowSize)).arrayBuffer();
         signal.throwIfAborted();
+        base=offset;
+        bytes=new Uint8Array(buffer);
       }
       return bytes.subarray(offset-base,offset-base+length);
     };
@@ -18,7 +21,7 @@ globalThis.MotionFilm=(()=>{
   const viewOf=data=>new DataView(data.buffer,data.byteOffset,data.length);
   async function open(file,ready,signal) {
     const settings=await MotionPng.readSettings(file);
-    const {scene,output,speed,time}=MotionData.loopFrom(settings,ready);
+    const {scene,output,speed,time,style}=MotionData.loopFrom(settings,ready);
     const {fps,aligned,columns}=output;
     const read=reader(file,signal);
     let cursor=8,part='文件头';
@@ -41,7 +44,8 @@ globalThis.MotionFilm=(()=>{
     if(header.byteLength!==13 || header.getUint8(8)!==8 || header.getUint8(9)!==6 ||
        header.getUint8(10)||header.getUint8(11)||header.getUint8(12)) fail('请选择实验室导出的 RGBA 动图');
     const width=header.getUint32(0),height=header.getUint32(4);
-    if(width!==(columns===4?1160:600) || height!==(columns===1?451:columns===2?611:341))
+    const layout=MotionSheet(columns,.5);
+    if(width!==layout.width || height!==layout.height)
       fail('画布大小和导出布局不一致');
     const control=await block('acTL',8);
     const {times}=MotionSamples.plan(scene,fps,ready,aligned);
@@ -84,8 +88,9 @@ globalThis.MotionFilm=(()=>{
     const events=MotionCoverage.intervals(scene,ready).map(event=>({
       ...event,match:MotionCoverage.inspect(positions,event),
     }));
-    const raster=async frame=>MotionPng.tile(frame.w,frame.h,await read(frame.position,frame.length));
-    return {poster,frames,width,height,elapsed,events,fps,speed,aligned,difference,raster};
+    const compressed=frame=>read(frame.position,frame.length);
+    const raster=async frame=>MotionPng.tile(frame.w,frame.h,await compressed(frame));
+    return {file,scene,style,columns,poster,frames,width,height,elapsed,events,fps,speed,aligned,difference,compressed,raster};
   }
 
   function csv({frames,speed,width,height}) {

@@ -2,10 +2,11 @@ import {createRequire} from 'node:module';
 import {renderer,hints} from '../code.mjs';
 
 const require=createRequire(new URL('../../tools/playback/package.json',import.meta.url));
-const {chromium,webkit}=require('playwright');
+const {chromium,webkit,firefox}=require('playwright');
 export const engine=process.env.ENGINE || 'chromium';
 
 export function launch() {
+  if(engine==='firefox') return firefox.launch();
   return engine==='webkit' ? webkit.launch() : chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome'});
 }
 

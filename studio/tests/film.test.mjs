@@ -7,6 +7,7 @@ import '../web/motion-data.js';
 import '../web/sampling.js';
 import '../web/coverage.js';
 import '../web/apng.js';
+import '../web/sheet-layout.js';
 import '../web/film-reader.js';
 
 const scene={failure:1150,retry:1920,success:1928,horizon:4880,end:4880};

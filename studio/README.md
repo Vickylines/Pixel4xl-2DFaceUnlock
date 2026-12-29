@@ -2,12 +2,13 @@
 
 [下载离线演示](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/codex/portfolio-20261226/studio/docs/Pixel-Motion-Studio.zip)　[安装 Android 演示](../showcase/README.md)　[查看画面对照](inspection/README.md)
 
-解压后可直接打开以下五个离线网页。
+解压后可直接打开以下六个离线网页。
 
 | 文件 | 体验 |
 | --- | --- |
 | `pixel-motion.html` | 调整失败、重试和成功的时刻，导出截图和动图 |
 | `pixel-motion-alignment.html` | 查看一次相差 168 毫秒的采样，切换样式后找回原帧 |
+| `pixel-motion-proof.html` | [对照两份原图](docs/film-review.md)，拖动时间轴查看相差的 5 毫秒 |
 | `pixel-motion-sampling.html` | [保留 8 毫秒的重试](docs/sampling.md)，把导出的 PNG 拖回实验室继续编辑 |
 | `pixel-motion-events.html` | [移动重试起点](docs/events.md)，查看三轮 Android 采样和逐帧报告 |
 | `pixel-motion-check.html` | 按 Android 记录的 216 个时刻重绘轻锁阴影，检查修复前后的轮廓 |
@@ -23,6 +24,14 @@
 点「手动录制」可以亲自触发失败、上滑重试和成功。每段最多保留 12 秒。用方向键调整标记，每次移动 10 毫秒，按住 Shift 每次移动 100 毫秒。按空格播放或暂停，数字键 1 至 4 放大单款，按 0 返回同屏。
 
 点「保存演示」生成可编辑的 HTML，也可导出截图或循环动图。动图目标帧率为每秒 15 或 30 帧，速度沿用当前播放设置。点选事件可设置封面。系统开启减少动态效果时，页面先显示静止画面。
+
+## 对照同一时刻的两份动图
+
+打开 `pixel-motion-proof.html`。在 1,928 毫秒，左侧还在提示上滑，右侧已显示成功。按左键退回 1 毫秒，观察右侧的变化。点「保存交互报告」，两份原图和当前选区会一起保存在离线网页中。
+
+![在最大差异处放大时间轴，查看第 29 帧与第 31 帧的差异](docs/film-pair.png)
+
+可以同时拖入两份动图，或在「逐帧验片」中点「对照另一种采样」。[查看计算方法、完整帧表和三种浏览器的复测结果](docs/film-review.md)。
 
 ## 检查实际导出的帧
 
@@ -111,6 +120,8 @@ node tests/movie.mjs --pulse --uniform
 node tests/cover.mjs
 node tests/reopen.mjs
 node tests/film.mjs
+node tests/film-compare.mjs
+node tests/film-reopen.mjs
 node tests/pulse.mjs
 node tests/pulse-browser.mjs
 node tests/pulse-exports.mjs

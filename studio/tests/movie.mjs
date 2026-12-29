@@ -54,7 +54,7 @@ try {
   // Keep the cancel click on the same event loop as the counter. A short
   // clip can finish between Playwright's progress read and its pointer click.
   const cancelled=await page.evaluate(()=>new Promise(resolve=>{
-    const counter=document.querySelector('progress');
+    const counter=document.querySelector('#output progress');
     const observer=new MutationObserver(()=>{
       if(counter.value<3) return;
       observer.disconnect();

@@ -70,10 +70,11 @@ globalThis.MotionData=(()=>{
   }
   async function open(files,ready) {
     if(!files.length || files.length>maxFiles) throw Error('一次可以打开一份时序或最多八份帧记录');
-    const artwork=files.find(file=>/\.(?:a?png)$/i.test(file.name) || /^image\/a?png$/.test(file.type));
-    if(artwork) {
-      if(files.length!==1) throw Error('请单独打开一份动图');
-      return loopFrom(await MotionPng.readSettings(artwork),ready);
+    const movies=files.filter(file=>/\.(?:a?png)$/i.test(file.name) || /^image\/a?png$/.test(file.type));
+    if(movies.length) {
+      if(files.length===2 && movies.length===2) return {movies};
+      if(files.length!==1) throw Error('请单独打开一份动图，或同时选择两份动图进行对照');
+      return loopFrom(await MotionPng.readSettings(movies[0]),ready);
     }
     const traces=[];
     for(const file of files) {

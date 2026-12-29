@@ -1,7 +1,12 @@
 (async function editMotion() {
   const $=selector=>document.querySelector(selector);
-  const template='<!doctype html>\n'+document.documentElement.outerHTML;
   const initial=JSON.parse($('#setting').textContent);
+  const embedded=initial.review?MotionFilmArchive.take():null;
+  const template='<!doctype html>\n'+document.documentElement.outerHTML;
+  function documentCopy(config) {
+    const data=JSON.stringify(config).replaceAll('<','\\u003c');
+    return template.replace(/(<script id="setting"[^>]*>)[^<]*/,(_,tag)=>tag+data);
+  }
   const {first,repeat,origin,move,step,clamp,caption,record,actions,capture}=MotionStory;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const ready=art.readyAfter();
@@ -37,15 +42,15 @@
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   }
 
-  const inspectFilm=filmInspector(ready,save);
+  const inspectFilm=filmInspector(ready,save,documentCopy);
   const media=mediaExporter(gallery,save,ready,inspectFilm);
   if(initial.output) media.restore(initial.output);
   const device=new DeviceLab({
     ready,toast,save,saveReport,pause,position,paint,
-    inspectOriginal(file) {
+    inspectOriginal(file,other) {
       const resume=playing;
       pause();
-      inspectFilm(file,()=>{if(resume) start();});
+      inspectFilm(file,()=>{if(resume) start();},other);
     },
     canOpen:()=>!draft && !$('dialog[open]'),
     capture:()=>({scene,time,view:index,playing,speed:Number(speed.value),output:media.settings()}),
@@ -247,8 +252,7 @@
     const report=device.saved();
     const config={scene,time,view:index,loop,speed:Number(speed.value),playing,output:media.settings()};
     if(report) config.report=report;
-    const data=JSON.stringify(config).replaceAll('<','\\u003c');
-    const copy=template.replace(/(<script id="setting"[^>]*>)[^<]*/,(_,tag)=>tag+data);
+    const copy=documentCopy(config);
     const name=report?'动画实测-'+art.label(index):'锁屏动画';
     save(new Blob([copy],{type:'text/html;charset=utf-8'}),name+'-'+scene.success+'ms.html');
     toast(report?'已保存可离线查看的帧报告':'演示已生成，可以离线打开');
@@ -327,7 +331,10 @@
   layout();
   setView(index);
   position(time);
-  if(initial.report) device.restore(initial.report);
+  if(embedded) {
+    pause();
+    void inspectFilm(embedded[0],undefined,embedded[1],initial.review);
+  } else if(initial.report) device.restore(initial.report);
   else if(!reduced.matches && (initial.playing??true)) start(); else pause();
   document.documentElement.dataset.ready='true';
 })();
