@@ -18,13 +18,14 @@
     </div>
     <nav aria-label="保存和打印">
       <button id="export">导出表格</button>
-      <button id="print">打印</button>
+      <button id="print">打印试算</button>
       <button class="save" id="save">保存网页</button>
     </nav>
   </header>
   <section class="headline" aria-labelledby="title">
     <div><h1 id="title">多留一毫秒，哪一轮会看到重试？</h1>
       <p>三种浏览器各播 12 轮。第 30 帧只持续 8 毫秒。</p>
+      <a href="#repeat">跳到第二批 144 轮实测</a>
     </div>
     <div class="stills" aria-label="原动图的三个相邻画面">
       <figure><img src="frame-29" alt="第 29 帧，等待上滑"><figcaption>29　等待</figcaption></figure>
@@ -83,6 +84,39 @@
     </div>
   </section>
   <p class="scope">原片的重试从 1,920 毫秒开始，持续 8 毫秒。调整参数后沿用这 36 轮回调的时间戳，重算选中次数。</p>
+  <section id="repeat" aria-labelledby="repeat-title" tabindex="-1">
+    <div class="bar">
+      <h2 id="repeat-title">重新导出四份动图，结果会一样吗？</h2>
+      <button id="save-measured">导出 144 轮实测表</button>
+    </div>
+    <p>每份动图重新播 36 轮，重试都从 1,920 毫秒开始。试算沿用第一批记录，实测取自第二批。选时长查看具体轮次。</p>
+    <div class="compare">
+      <table>
+        <caption>选中重试的轮数，每种浏览器各 12 轮</caption>
+        <thead><tr><th scope="col">时长</th><th scope="col">试算</th><th scope="col">实测</th>
+        <th scope="col">WebKit</th><th scope="col">Firefox</th><th scope="col">Chrome</th></tr></thead>
+        <tbody id="compare-rows"></tbody>
+      </table>
+      <div class="review">
+        <div class="picker">
+          <label for="record">实测记录</label>
+          <select id="record"></select>
+          <button id="gap-next">下次跨过</button>
+        </div>
+        <div aria-live="polite" aria-atomic="true">
+          <h3 id="repeat-hit"></h3>
+          <p id="repeat-detail"></p>
+        </div>
+        <div class="scale" aria-hidden="true">
+          <div id="retry-span"></div>
+          <i></i><i id="first-tick"></i>
+        </div>
+        <div class="ruler-key"><span>重试区间</span><span>相邻两次回调</span></div>
+        <button id="to-study">用这个时长试算</button>
+      </div>
+    </div>
+    <p class="takeaway" id="repeat-finding"></p>
+  </section>
   <section class="print-note"><h2>怎样读这张表</h2><p>Windows 上用 Chrome 159、Firefox 155 和 WebKit 26.6 分别打开三次同一份动图，每次连续试播四轮。每轮从首个浏览器回调起计时，取前三秒，共记录 10,565 次回调。每行从左到右按试播顺序排列。</p><p>只有回调时间早于重试结束，才选中该帧。横轴使用对数刻度，曲线表示给定时长下能选中重试的轮数。新增和移出均与原片比较。这里记录浏览器绘制回调，屏幕显示还有合成与刷新环节。</p></section>
   <details>
     <summary>记录与算法</summary>
@@ -90,12 +124,16 @@
     <p>每轮从第一次 requestAnimationFrame 回调开始计时。回调落在重试起点或之后、成功起点之前，才计入重试。时长按整数毫秒试算。恰好等待 8 毫秒的记录，重试需持续至少 9 毫秒才能赶上。</p>
     <p>图中横轴按对数刻度绘制，短时间段可以看得更细。按回调时间定位后，将每一轮所需的最短整毫秒数排序，即可求出任意时长会有几轮选中。原始数据保留相同的时间戳，单位为微秒。</p>
     <p>每轮记录受当时机器负载、计时精度和浏览器调度影响。这里统计的是回调选中的文件帧，屏幕显示还有合成与刷新环节。三张图是原片的局部，29 与 30 帧保留了相同的文字，图案位置略有区别。</p>
+    <p>第二批分别录下四份动图在同一台电脑上的回调。每种浏览器分三组，每组轮换四份动图的播放顺序，每次打开后连续播四轮。第一批画面缩至 576 × 433，第二批采用原尺寸 600 × 451。两批都保留了电脑同时运行其他测试时的长间隔。</p>
     <button id="raw">下载 36 轮原始时间戳</button>
+    <button id="raw-measured">下载 144 轮原始时间戳</button>
   </details>
   <p id="notice" role="status"></p>
 </main>
 <script type="application/json" id="source">__records__</script>
 <script type="application/json" id="preset">{"start":1920,"duration":8,"id":0}</script>
+<script type="application/json" id="measured">__measured__</script>
+<script type="application/json" id="repeat-preset">{"duration":66}</script>
 <script>/* code */</script>
 </body>
 </html>

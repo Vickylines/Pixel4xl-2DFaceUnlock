@@ -10,7 +10,8 @@ import {filmEvidence} from './verify-png.mjs';
 import '../web/film-archive.js';
 
 const rates=[8,9,14,66],engines=['chromium','firefox','webkit'];
-const root=resolve('reports/holds');
+const samples=process.argv.includes('--samples');
+const root=resolve(samples?'reports/holds-archive':'reports/holds');
 const template=await readFile('build/pixel-motion.html','utf8');
 const html=setting=>template.replace(/(<script id="setting"[^>]*>)[^<]*/,(_,tag)=>tag+JSON.stringify(setting));
 const name=(d,ext)=>resolve(root,'hold-'+d+'.'+ext);
@@ -53,9 +54,13 @@ function controls(bytes,duration) {
   return ends;
 }
 
-async function prepare(d) {
+function setting(d) {
   const scene={failure:1150,retry:1920,success:1920+d,horizon:4880,end:4880};
-  const config={scene,time:1920,view:2,speed:1,loop:true,playing:false,output:{fps:15,aligned:true,columns:1}};
+  return {scene,time:1920,view:2,speed:1,loop:true,playing:false,output:{fps:15,aligned:true,columns:1}};
+}
+
+async function prepare(d) {
+  const config=setting(d);
   const stage=name(d,'editor.html');
   await writeFile(stage,html(config));
   const page=await open(stage);
@@ -65,12 +70,17 @@ async function prepare(d) {
   await page.locator('#apng').waitFor();
   const file=await download(page,'apng',name(d,'png'));
   await page.close();
+  console.log(d,'ms',file.length,'bytes',digest(file));
+  await wrap(d,file);
+}
+
+async function wrap(d,file) {
+  const config=setting(d);
   const ends=controls(file,d);
   const refresh={hz:60,speed:1,initial:0,loop:0,frame:ends.indexOf(1920000)+1,subject:2};
   const output=await MotionFilmArchive.pack(html({...config,refresh}),[new Blob([file])],
     new AbortController().signal,async blob=>Buffer.from(await blob.arrayBuffer()).toString('base64'));
   await writeFile(name(d,'html'),await output.text());
-  console.log(d,'ms',file.length,'bytes',digest(file));
 }
 
 async function take(page,batch,d,pass,ends) {
@@ -102,9 +112,14 @@ async function take(page,batch,d,pass,ends) {
 
 async function study() {
   const clips=await Promise.all(rates.map(async duration=>{
-    const file=await readFile(name(duration,'png'));
+    const file=await readFile(samples?'samples/film/round-two/hold-'+duration+'.png':name(duration,'png'));
+    if(samples)await wrap(duration,file);
     return {duration,sha256:digest(file),ends:controls(file,duration)};
   }));
+  if(samples&&process.argv.includes('--prepare-only')){
+    console.log(engine,'ready to play all four archived clips');
+    return;
+  }
   const report={engine,version:browser.version(),viewport,clips};
   const series=[];
   for(let batch=1;batch<=3;batch++) {
@@ -112,6 +127,7 @@ async function study() {
     for(const index of [0,1,3,2]) {
       const {duration,ends}=clips[(index+shift)%4];
       const page=await open(name(duration,'html'));
+      await page.locator('#refresh[open]').waitFor();
       assert.equal(await page.locator('#refresh-subject').inputValue(),'2');
       for(let pass=1;pass<=4;pass++)series.push(await take(page,batch,duration,pass,ends));
       await page.close();

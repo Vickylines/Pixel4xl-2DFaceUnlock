@@ -178,9 +178,33 @@ try {
   await q('playback').waitFor({state:'hidden'});
   assert(await q('refresh').isVisible());
   assert.deepEqual(await find('image').evaluate(el=>[el.width,el.height]),[0,0]);
-  await q('refresh-run').click();
+  const cleared=await page.evaluate(()=>{
+    const open=document.getElementById('refresh-run');
+    const dialog=document.getElementById('playback');
+    const image=document.getElementById('pb-image');
+    const cycles=[];
+    for(let i=0;i<12;i++){
+      open.click();
+      dialog.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',repeat:true,cancelable:true}));
+      const repeated=dialog.open;
+      dialog.dispatchEvent(i%2?new KeyboardEvent('keydown',{key:'Escape',cancelable:true}):
+        new Event('cancel',{cancelable:true}));
+      cycles.push([repeated,dialog.open,image.width,image.height]);
+    }
+    open.click();
+    return cycles;
+  });
+  assert.deepEqual(cleared,Array(12).fill([true,false,0,0]));
   await find('csv').waitFor();
   verify(await download('csv','repeat.csv'),live.times);
+  await click('run');
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{value:true,configurable:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+  });
+  assert.match(await text('error'),/后台/);
+  verify(await download('csv','background.csv'),live.times);
   await click('close');
   await q('refresh-rate').selectOption('2');
   await q('refresh-run').click();

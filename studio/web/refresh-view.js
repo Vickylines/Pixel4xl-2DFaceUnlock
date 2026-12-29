@@ -1,9 +1,17 @@
 // Opening a saved file can put several dialogs in a single browser close
 // group. Escape should return to the preceding screen, one key at a time.
-function leaveFilmLayer(event) {
-  if(event.key!=='Escape'||event.isComposing||event.defaultPrevented)return;
-  event.preventDefault();
-  if(!event.repeat)event.currentTarget.close();
+function onFilmExit(dialog,listen,finish) {
+  // Free the drawing surfaces before a new dialog can reuse them.
+  listen(dialog,'keydown',event=>{
+    if(event.key!=='Escape'||event.isComposing||event.defaultPrevented)return;
+    event.preventDefault();
+    if(!event.repeat)finish();
+  });
+  listen(dialog,'cancel',event=>{
+    event.preventDefault();
+    finish();
+  });
+  listen(dialog,'close',()=>{if(!dialog.open)finish();});
 }
 
 function refreshViewer(film,parent,save,documentCopy,back) {
@@ -56,8 +64,7 @@ function refreshViewer(film,parent,save,documentCopy,back) {
     };
     finishPrevious=finish;
     parent.addEventListener('abort',finish,{once:true,signal});
-    listen(dialog,'close',()=>{ if(!dialog.open) finish(); });
-    listen(dialog,'keydown',leaveFilmLayer);
+    onFilmExit(dialog,listen,finish);
     listen($('exit'),'click',finish);
     listen($('back'),'click',()=>{
       const index=items[position].index;

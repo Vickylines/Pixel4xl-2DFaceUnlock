@@ -52,5 +52,41 @@ globalThis.MotionHold=(()=>{
     ]);
     return [header,...body].map(row=>row.join(',')).join('\r\n')+'\r\n';
   }
-  return {original,scan,select,table};
+  // Each file gets a new set of callbacks. Its browser, group and pass
+  // identify a recording, not a match to a particular first-round visit.
+  function compare(data,measurements) {
+    const study=scan(data,original.start),start=original.start*1000;
+    return measurements[0].clips.map(({duration})=>{
+      const end=start+duration*1000;
+      const rows=[],counts=[];
+      for(const report of measurements) {
+        let hits=0;
+        for(const r of report.series) {
+          if(r.duration!==duration)continue;
+          const i=firstAt(r.times,start);
+          const count=firstAt(r.times,end)-i;
+          const previous=r.times[i-1],first=r.times[i];
+          const engine=report.engine,version=report.version;
+          const key=[engine,r.batch,duration,r.pass].join('-');
+          rows.push({key,engine,version,duration,batch:r.batch,pass:r.pass,previous,first,
+            start,end,gap:first-previous,count,wait:first-start,calls:r.times.length-1});
+          if(count)hits++;
+        }
+        counts.push(hits);
+      }
+      const misses=rows.filter(r=>!r.count).sort((a,b)=>b.gap-a.gap);
+      return {duration,rows,misses,counts,measured:rows.length-misses.length,estimate:select(study,duration).hits};
+    });
+  }
+
+  function measuredTable(groups) {
+    const header=['recording','engine','version','group','run','startMs','durationMs','previousUs',
+      'firstAtOrAfterUs','gapUs','waitUs','callsInWindow','hit','totalCallbacks'];
+    const rows=groups.flatMap(g=>g.rows.map(r=>[
+      r.key,r.engine,r.version,r.batch,r.pass,r.start/1000,r.duration,r.previous,
+      r.first,r.gap,r.wait,r.count,Number(r.count>0),r.calls,
+    ]));
+    return [header,...rows].map(row=>row.join(',')).join('\r\n')+'\r\n';
+  }
+  return {original,scan,select,table,compare,measuredTable};
 })();

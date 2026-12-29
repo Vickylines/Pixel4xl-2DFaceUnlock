@@ -16,11 +16,13 @@
 
 ### 在浏览器中调整动画
 
-[下载离线演示](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/codex/portfolio-20261226/studio/docs/Pixel-Motion-Studio.zip)　[调整动画时序](studio/README.md)　[复测轻锁阴影](studio/inspection/README.md)
+[下载离线演示](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/main/studio/docs/Pixel-Motion-Studio.zip)　[调整动画时序](studio/README.md)　[复测轻锁阴影](studio/inspection/README.md)
 
 解压后打开 `pixel-motion.html`，把「成功」标记拖到「重试」旁边，观察四款动画如何从扫描接上成功反馈。可以手动录制上滑重试，导出时序、可编辑网页或循环动图。
 
 ![锁屏动画实验室中的同步预览和事件时间轴](assets/motion-studio.png)
+
+打开 `pixel-motion-hold.html`，把重试时长从 8 毫秒调到 9 毫秒。36 轮试播的回调时间保持原样，选中重试的轮数从 26 变成 27。往下翻，把四种时长的试算和重新导出动图后的 144 轮记录放在一起看。打开 `pixel-motion-playback.html`，可以在[两次原速回放](studio/docs/playback.md)间切换，或在自己的浏览器里试播。
 
 打开 `pixel-motion-alignment.html`，查看两款动画相差 168 毫秒的采样。点「回到基准帧」可恢复聚焦的第 104 帧，或导出带时间和窗口耗时的[对照图](assets/motion-alignment.png)。
 

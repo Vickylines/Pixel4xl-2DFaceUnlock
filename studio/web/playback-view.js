@@ -27,8 +27,7 @@ function playbackView(film,part,hz,save,archive,parent,history) {
     if(dialog.open)dialog.close();
   }
   listen(parent,'abort',close);
-  listen(dialog,'close',()=>{if(!dialog.open)close();});
-  listen(dialog,'keydown',leaveFilmLayer);
+  onFilmExit(dialog,listen,close);
   click('close',close);
   function showError(message) {
     put('error',message);

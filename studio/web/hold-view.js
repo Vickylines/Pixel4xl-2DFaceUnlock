@@ -182,9 +182,16 @@
   $('print').onclick=()=>window.print();
   $('save').onclick=()=>{
     const setting=JSON.stringify({start:study.startMs,duration:result.duration,id});
-    const html=source.replace(/(<script type="application\/json" id="preset">)[^<]+/,(_,tag)=>tag+setting);
+    const html=source
+      .replace(/(<script type="application\/json" id="preset">)[^<]+/,(_,tag)=>tag+setting)
+      .replace(/(<script type="application\/json" id="repeat-preset">)[^<]+/,(_,tag)=>tag+JSON.stringify(repeat()));
     download('回调对照-'+study.startMs+'-'+result.duration+'.html','text/html;charset=utf-8',html);
   };
+  const repeat=mountRepeat({$,data,set,download,units,show:duration=>{
+    time(original.start,duration);
+    hold.focus({preventScroll:true});
+    hold.scrollIntoView({block:'center'});
+  }});
   matrix();
   time(preset.start,preset.duration);
   new ResizeObserver(()=>draw()).observe(plot);
