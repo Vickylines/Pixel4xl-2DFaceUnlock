@@ -1,3 +1,11 @@
+// Opening a saved file can put several dialogs in a single browser close
+// group. Escape should return to the preceding screen, one key at a time.
+function leaveFilmLayer(event) {
+  if(event.key!=='Escape'||event.isComposing||event.defaultPrevented)return;
+  event.preventDefault();
+  if(!event.repeat)event.currentTarget.close();
+}
+
 function refreshViewer(film,parent,save,documentCopy,back) {
   const dialog=document.getElementById('refresh');
   const $=id=>document.getElementById('refresh-'+id);
@@ -49,6 +57,7 @@ function refreshViewer(film,parent,save,documentCopy,back) {
     finishPrevious=finish;
     parent.addEventListener('abort',finish,{once:true,signal});
     listen(dialog,'close',()=>{ if(!dialog.open) finish(); });
+    listen(dialog,'keydown',leaveFilmLayer);
     listen($('exit'),'click',finish);
     listen($('back'),'click',()=>{
       const index=items[position].index;
@@ -212,17 +221,30 @@ function refreshViewer(film,parent,save,documentCopy,back) {
     listen($('before'),'click',()=>cycle(loop-1));
     listen($('after'),'click',()=>cycle(loop+1));
     listen($('csv'),'click',()=>save(new Blob([csv(plan,initial,loop)],{type:'text/csv;charset=utf-8'}),'屏幕取帧-'+hz+'Hz.csv'));
-    listen($('share'),'click',async()=>{
+    function archive(playback,index,lifetime){
       const {scene,speed,style,fps,aligned,columns}=film;
-      const refresh={initial,loop,hz,speed:plan.speed,frame:pinned,subject:+subject.value,slot:items[position].slot};
-      const time=Math.min(scene.end,film.frames[items[position].index].at);
+      const refresh={initial,loop,hz,speed:plan.speed,frame:pinned,subject:+subject.value,slot:items[position].slot,playback};
+      const time=Math.min(scene.end,film.frames[index].at);
       const html=documentCopy({scene,time,view:style,speed,playing:false,output:{fps,aligned,columns},refresh});
+      return MotionFilmArchive.pack(html,[film.file],lifetime);
+    }
+
+    const historyByCue=new Map();
+    function play() {
+      const key=plan.speed+'/'+subject.value;
+      if(!historyByCue.has(key))historyByCue.set(key,{runs:[],active:0,received:0,example:0});
+      const part=MotionPlayback.segment(film,plan.speed,+subject.value,pinned);
+      playbackView(film,part,hz,save,archive,signal,historyByCue.get(key));
+    }
+    listen($('run'),'click',play);
+    listen($('share'),'click',async()=>{
+      const frequency=hz;
       $('share').disabled=true;
       text('share','正在打包');
       try {
-        const file=await MotionFilmArchive.pack(html,[film.file],signal);
+        const file=await archive(undefined,items[position].index,signal);
         signal.throwIfAborted();
-        save(file,'屏幕取帧-'+refresh.hz+'Hz.html');
+        save(file,'屏幕取帧-'+frequency+'Hz.html');
       } catch(error) {
         if(!signal.aborted) {
           text('error','打包中断，请重新打开原图。');
@@ -238,5 +260,9 @@ function refreshViewer(film,parent,save,documentCopy,back) {
     dialog.showModal();
     dialog.scrollTop=0;
     choose(original.slot);
+    if(original.playback) {
+      historyByCue.set(plan.speed+'/'+subject.value,{...original.playback,received:original.playback.runs.length});
+      play();
+    }
   };
 }

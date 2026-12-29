@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>多留一毫秒 | 锁屏动画实验室</title>
+<style>/* style */</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <svg aria-hidden="true" width="35" height="35" viewBox="0 0 36 36">
+        <g stroke="currentColor" fill="none" stroke-width="2.7"><circle cx="18" cy="18" r="15" stroke-dasharray="15 8.56" transform="rotate(-24 18 18)"/><path d="M8 18h5l3-7 4 14 3-7h5" stroke-linecap="round" stroke-linejoin="round"/></g>
+      </svg>
+      <span>锁屏动画实验室</span>
+    </div>
+    <nav aria-label="保存和打印">
+      <button id="export">导出表格</button>
+      <button id="print">打印</button>
+      <button class="save" id="save">保存网页</button>
+    </nav>
+  </header>
+  <section class="headline" aria-labelledby="title">
+    <div><h1 id="title">多留一毫秒，哪一轮会看到重试？</h1>
+      <p>三种浏览器各播 12 轮。第 30 帧只持续 8 毫秒。</p>
+    </div>
+    <div class="stills" aria-label="原动图的三个相邻画面">
+      <figure><img src="frame-29" alt="第 29 帧，等待上滑"><figcaption>29　等待</figcaption></figure>
+      <figure><img src="frame-30" alt="第 30 帧，上滑图案向左移"><figcaption>30　重试</figcaption></figure>
+      <figure><img src="frame-31" alt="第 31 帧，成功"><figcaption>31　成功</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="fit" aria-label="按原回调时刻试算">
+    <div class="controls">
+      <div class="summary"><strong id="number">26</strong><span> / 36 轮选中重试帧</span></div>
+      <div class="setting">
+        <div class="legend"><label for="hold">重试时长</label><output id="length" for="hold">8 ms</output></div>
+        <div class="adjust">
+          <button id="less" aria-label="缩短一毫秒">−</button>
+          <input id="hold" type="range" min="1" max="400" value="8" aria-label="重试时长，毫秒">
+          <button id="more" aria-label="延长一毫秒">+</button>
+        </div>
+      </div>
+      <div class="setting">
+        <div class="legend"><label for="start">重试起点</label><output id="begin" for="start">1920 ms</output></div>
+        <div class="adjust">
+          <button id="earlier" aria-label="提前一毫秒">−</button>
+          <input id="start" type="range" min="1800" max="2040" value="1920" aria-label="重试起点，毫秒">
+          <button id="later" aria-label="推迟一毫秒">+</button>
+        </div>
+      </div>
+      <div class="options">
+        <button id="reset">原片 8 ms</button>
+        <button id="near">下一档 9 ms</button>
+        <button id="all">全部选中</button>
+      </div>
+    </div>
+
+    <div class="curve">
+      <h2>画面持续多久，可以赶上下一次回调？</h2>
+      <div id="plot" role="img" aria-label="选中重试的轮数随时长的变化"></div>
+      <div id="print-plot" aria-hidden="true"></div>
+      <p id="finding" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="trials" aria-labelledby="table">
+    <div class="bar"><h2 id="table">36 轮试播</h2>
+      <div class="legend-key"><span>选中</span><span>跨过</span><span>新增</span><span>移出</span></div>
+      <button id="change">找出变化</button>
+    </div>
+    <p>每个数字是从重试开始到下一次回调的等待时间，单位为毫秒。选一格查看原始时间。</p>
+    <div id="grid" role="group" aria-label="选择试播记录"></div>
+    <div class="detail">
+      <div class="row-copy">
+        <h3 id="run"></h3>
+        <p id="explain"></p>
+      </div>
+      <div class="pair" id="pair"></div>
+    </div>
+  </section>
+  <p class="scope">原片的重试从 1,920 毫秒开始，持续 8 毫秒。调整参数后沿用这 36 轮回调的时间戳，重算选中次数。</p>
+  <section class="print-note"><h2>怎样读这张表</h2><p>Windows 上用 Chrome 159、Firefox 155 和 WebKit 26.6 分别打开三次同一份动图，每次连续试播四轮。每轮从首个浏览器回调起计时，取前三秒，共记录 10,565 次回调。每行从左到右按试播顺序排列。</p><p>只有回调时间早于重试结束，才选中该帧。横轴使用对数刻度，曲线表示给定时长下能选中重试的轮数。新增和移出均与原片比较。这里记录浏览器绘制回调，屏幕显示还有合成与刷新环节。</p></section>
+  <details>
+    <summary>记录与算法</summary>
+    <p>在 Windows 上用 Chrome 159、Firefox 155、WebKit 26.6 各打开三次同一个离线页面，每次连续播放四轮。原片按事件对齐，播放速度为 1×。先还原画面，再试播前三秒。原始记录共 10,565 次浏览器绘制回调。</p>
+    <p>每轮从第一次 requestAnimationFrame 回调开始计时。回调落在重试起点或之后、成功起点之前，才计入重试。时长按整数毫秒试算。恰好等待 8 毫秒的记录，重试需持续至少 9 毫秒才能赶上。</p>
+    <p>图中横轴按对数刻度绘制，短时间段可以看得更细。按回调时间定位后，将每一轮所需的最短整毫秒数排序，即可求出任意时长会有几轮选中。原始数据保留相同的时间戳，单位为微秒。</p>
+    <p>每轮记录受当时机器负载、计时精度和浏览器调度影响。这里统计的是回调选中的文件帧，屏幕显示还有合成与刷新环节。三张图是原片的局部，29 与 30 帧保留了相同的文字，图案位置略有区别。</p>
+    <button id="raw">下载 36 轮原始时间戳</button>
+  </details>
+  <p id="notice" role="status"></p>
+</main>
+<script type="application/json" id="source">__records__</script>
+<script type="application/json" id="preset">{"start":1920,"duration":8,"id":0}</script>
+<script>/* code */</script>
+</body>
+</html>

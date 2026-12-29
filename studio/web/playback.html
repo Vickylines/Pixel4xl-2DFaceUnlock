@@ -1,0 +1,62 @@
+<dialog id="playback" aria-labelledby="pb-name">
+  <div class="pb-head">
+    <div><h2 id="pb-name">本机试播</h2><p id="pb-info"></p></div>
+    <button id="pb-close" autofocus>返回模拟</button>
+  </div>
+  <div class="pb-layout">
+    <section aria-label="试播画面">
+      <div class="pb-picture"><canvas id="pb-image" role="img" aria-label="试播画面"></canvas></div>
+      <div class="pb-caption"><strong id="pb-position"></strong><span id="pb-time"></span></div>
+    </section>
+    <section class="pb-evidence" aria-label="浏览器回调记录">
+      <div id="pb-runs" role="group" aria-label="比较两次试播" hidden>
+        <button id="pb-first"></button>
+        <button id="pb-last"></button>
+      </div>
+      <div class="pb-verdict" role="status" aria-atomic="true">
+        <strong id="pb-heading"></strong>
+        <p id="pb-summary"></p>
+      </div>
+      <div id="pb-benchmark"></div>
+      <dl id="pb-stats" hidden>
+        <div><dt>选到的帧</dt><dd id="pb-count"></dd></div>
+        <div><dt>回调间隔 P95</dt><dd id="pb-p95"></dd></div>
+        <div><dt>最长间隔</dt><dd id="pb-max"></dd></div>
+      </dl>
+      <div class="pb-controls">
+        <button class="primary" id="pb-run"></button>
+        <button id="pb-cue" hidden></button>
+        <button id="pb-gap" hidden>最长间隔</button>
+      </div>
+    </section>
+  </div>
+  <section id="pb-inspect" aria-label="逐次查看" hidden>
+    <div class="pb-inspect-top">
+      <div class="pb-caption"><strong id="pb-current"></strong><span id="pb-interval"></span></div>
+      <button id="pb-crossed" aria-pressed="false" hidden></button>
+    </div>
+    <div class="pb-timeline">
+      <div aria-hidden="true"><span>文件帧</span><span>回调</span></div>
+      <canvas id="pb-chart" role="img" aria-label="回调时刻与动图帧边界"></canvas>
+    </div>
+    <div class="pb-scrub">
+      <button id="pb-before" aria-label="上一次回调"><svg><use href="#prev"/></svg></button>
+      <input id="pb-scrubber" type="range" aria-label="选择浏览器回调" min="0" value="0" step="1">
+      <button id="pb-after" aria-label="下一次回调"><svg><use href="#next"/></svg></button>
+    </div>
+  </section>
+  <div class="pb-foot">
+    <p>记录浏览器每次请求绘制的时间。屏幕显示还有合成与刷新环节。</p>
+    <div class="pb-controls" id="pb-exports" hidden>
+      <button id="pb-csv">导出回调表</button>
+      <button id="pb-save">保存试播记录</button>
+    </div>
+  </div>
+  <p id="pb-error" role="alert" hidden></p>
+  <details id="pb-notes"><summary>怎样读这份记录？</summary>
+    <p>先从原动图还原事件附近的画面，再播放最多三秒。浏览器第一次调用 requestAnimationFrame 的回调时开始计时。之后每个回调按它的时间戳选取当前帧，连续选中同一帧时保留原画面。</p>
+    <p>上排每格对应文件中的一帧，下排每条竖线是一次浏览器回调。绿色标出目标，白线是当前选择。点图表可以选择附近的回调，拖动下方滑块能查看整段试播。橙线连接相邻回调。点「最长间隔」查看间隔开始的那张画面。点「看跳过的帧」，可以逐张查看文件里有而本次试播跨过的画面。</p>
+    <p>固定刷新对照与试播共用片段起点，从零等待开始。P95 表示至少 95% 的相邻回调间隔在这个数值以内。片段结束后的第一次回调用于量出最后的间隔。浏览器可能会把相邻时间戳取整为同一个值。</p>
+    <p>「再播一次」保留最近两次完整试播。导出回调表使用微秒，保存网页会带上原动图、两次记录和当前选择。切换标签页会中断正在进行的试播。</p>
+  </details>
+</dialog>

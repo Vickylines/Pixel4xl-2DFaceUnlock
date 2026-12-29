@@ -1,0 +1,73 @@
+#refresh-run{background:#1e413d;color:var(--mint);border:1px solid #3b786b;gap:6px}
+#refresh-run svg{width:18px;height:18px;stroke-width:2}
+.rf-top-actions,.pb-head,.pb-caption,.pb-foot,.pb-controls,.pb-scrub,#pb-runs{display:flex;align-items:center;gap:8px}
+.rf-top-actions{flex-shrink:0}
+#playback{width:min(1030px,96vw);max-height:96dvh;padding:21px 24px 16px;background:#111821;font-variant-numeric:tabular-nums;--orange:#ffbe92}
+#playback h2,#playback p,#playback dl,#playback dd{margin:0}
+#playback p,#playback dt,#pb-benchmark,.pb-caption span,.pb-timeline span{font-size:13px;line-height:1.6;color:var(--muted)}
+#playback button{white-space:normal;line-height:1.35}
+#playback button:not(.primary){border:1px solid #445365}
+.pb-head,.pb-foot,.pb-caption{justify-content:space-between;flex-wrap:wrap}
+.pb-head{margin:0 0 16px}
+#pb-info{margin-top:3px}
+.pb-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(362px,1fr);gap:25px}
+.pb-layout>section{display:flex;flex-direction:column;min-width:0}
+.pb-picture{display:grid;place-items:center;flex:1;background:#080e15;min-height:190px;border-radius:12px;overflow:hidden}
+#pb-image{display:block;width:100%;height:auto;max-height:clamp(190px,34dvh,365px);object-fit:contain}
+.pb-caption{line-height:1.4;margin:10px 0 0}
+.pb-caption span{font-family:var(--mono)}
+.pb-evidence{align-items:stretch;justify-content:center;gap:16px}
+.pb-verdict strong{font-size:clamp(18px,1.5vw,22px);color:var(--mint);line-height:1.35}
+.pb-verdict[data-tone=miss] strong,#playback #pb-error{color:var(--orange)}
+.pb-verdict[data-tone=busy] strong{color:var(--ink)}
+#playback #pb-summary{font-size:14px;color:#dae3ee;margin-top:6px}
+#pb-benchmark{border-left:2px solid #7695ac;padding-left:11px}
+#pb-runs button{flex:1;gap:6px;font-size:13px;padding:7px 8px}
+#playback #pb-runs button[aria-pressed=true]{color:var(--mint);background:#1b3b39;border-color:#6ab9a7}
+#pb-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;border-block:1px solid var(--line);padding-block:12px}
+#pb-stats dd{font-size:15px;margin-top:4px;font-weight:600;overflow-wrap:anywhere}
+.pb-controls{flex-wrap:wrap}
+#pb-run[data-busy=true]{background:#463129;color:#ffcaac}
+#pb-inspect{border-top:1px solid var(--line);margin-top:17px;padding-top:3px}
+.pb-inspect-top{display:flex;align-items:center;justify-content:space-between;gap:4px 14px;flex-wrap:wrap;margin-top:6px}
+.pb-inspect-top .pb-caption{margin:0;gap:4px 15px}
+#pb-crossed{font-size:13px;color:var(--orange);min-height:36px}
+#pb-crossed[aria-pressed=true]{color:var(--mint)}
+.pb-timeline{margin:9px 0 3px;display:grid;grid-template-columns:47px minmax(0,1fr);align-items:stretch}
+.pb-timeline>div{display:grid;grid-template-rows:32px 30px;align-items:center}
+#pb-chart{width:100%;height:82px;display:block;touch-action:pan-y;cursor:crosshair}
+.pb-scrub button{width:40px;padding:0;flex-shrink:0}
+.pb-scrub input{flex:1;min-width:0;width:100%;accent-color:var(--mint);height:35px;margin:0 7px;cursor:ew-resize}
+.pb-foot{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.pb-foot p{flex:1 1 300px}
+#pb-save{color:var(--mint)}
+#pb-notes{margin-top:7px}
+#pb-notes summary{font-size:13px;color:var(--muted);min-height:38px}
+#playback #pb-notes p{margin:8px 0;max-width:70ch}
+@media(max-width:850px){
+  .pb-layout{grid-template-columns:minmax(0,1fr);gap:15px}
+  .pb-evidence{gap:12px}
+  .pb-picture{min-height:145px}
+  #pb-image{max-height:clamp(170px,29dvh,315px)}
+  .pb-foot p{flex-basis:100%}
+  #pb-exports{order:-1}
+}
+@media(max-width:600px){
+  #playback{padding:15px 13px 10px}
+  #refresh .dialog-top{flex-wrap:wrap;gap:8px}
+  .rf-top-actions,#pb-exports{width:100%}
+  .rf-top-actions button,#pb-exports button{flex:1}
+  .pb-head{display:grid;grid-template-columns:1fr auto;margin-bottom:10px}
+  #pb-close{padding:5px 8px}
+  .pb-caption{gap:4px}
+  .pb-controls{gap:6px}
+  .pb-controls button{padding:5px 9px}
+  #pb-stats dd{font-size:14px}
+  #playback dt,#playback p,#pb-benchmark,.pb-caption span{font-size:12px}
+  .pb-timeline{grid-template-columns:43px minmax(0,1fr)}
+}
+@media(max-width:365px){
+  #pb-run,#pb-cue,#pb-gap{padding:4px 7px;font-size:13px}
+  #playback dt{font-size:11px}
+  #pb-runs button{font-size:12px;padding:5px 2px}
+}
