@@ -66,7 +66,7 @@ class PulseMatrix {
   }
 
   static delay({match,fps}) {
-    const status=match.count?match.delay?'晚 '+match.delay+' 毫秒':'起点命中':'跨过区间';
+    const status=match.count?match.delay?'延迟 +'+match.delay+' 毫秒':'起点命中，延迟 0 毫秒':'跨过区间';
     return {value:match.count?match.delay?'+'+match.delay:'0':'—',
       cls:match.count?match.delay?'hit':'exact':'',
       description:(fps?fps+' fps，':'')+status};

@@ -69,14 +69,21 @@ class Gallery {
       return item;
     });
   }
-  setView(index) {
+  setView(index,locked) {
     this.index=index;
     this.root.classList.toggle('solo',index>=0);
-    this.styles.forEach(({button,label},i)=>{
+    this.styles.forEach(({button},i)=>{
       button.hidden=index>=0 && i!==index;
-      button.setAttribute('aria-label',index===i?'返回四款同步':'放大'+label);
+      button.disabled=locked;
     });
+    this.labelActions();
     this.resize();
+  }
+  labelActions() {
+    this.styles.forEach(({button,label,info},i)=>{
+      const action=button.disabled?'':this.index===i?'返回四款同步，':'放大';
+      button.setAttribute('aria-label',action+label+' '+info.textContent);
+    });
   }
   resize() {
     const dpr=Math.min(2,devicePixelRatio);
@@ -113,6 +120,7 @@ class Gallery {
     this.styles.forEach(({info},i)=>{
       info.textContent=recording?'周期 '+art.cycle(i)+' ms':'成功动画 '+lengths[i]+' ms';
     });
+    this.labelActions();
   }
   draw(s,t,pull) {
     if (!this.visible) return;

@@ -129,6 +129,8 @@ try {
       return buttons.map(button=>{
         button.click();
         if(!button.matches('[aria-pressed=true]')) throw Error('Selection drift');
+        if(button.innerText!=='—' && !button.getAttribute('aria-label').includes(button.innerText))
+          throw Error('Missing sample value in '+button.outerHTML);
         return {readout:button.innerText,missing:!!document.querySelector('.missing'),
           partial:!document.getElementById('matching').hidden,
           times:[...document.querySelectorAll('#plates strong')].map(s=>parseInt(s.textContent))};

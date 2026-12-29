@@ -63,11 +63,7 @@
 
   function setView(which) {
     index=which;
-    gallery.setView(which);
-    for(const {button,label} of gallery.styles) {
-      button.disabled=device.active;
-      if(device.active) button.setAttribute('aria-label',label);
-    }
+    gallery.setView(which,device.active);
     $('#format').hidden=index>=0;
     $('#all').hidden=index<0;
     paint();

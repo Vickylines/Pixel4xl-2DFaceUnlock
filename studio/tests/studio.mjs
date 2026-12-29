@@ -45,6 +45,10 @@ async function layout(p) {
       canvases:[...document.querySelectorAll('#artworks button:not([hidden]) canvas')].length
     };
   });
+  const names=await p.locator('#artworks button:not([hidden])').evaluateAll(buttons=>
+    buttons.every(button=>button.getAttribute('aria-label').includes(
+      button.querySelector('strong').textContent+' '+button.querySelector('small').textContent)));
+  assert.ok(names,'Style names include the visible timing in every layout');
   assert.equal(result.clipped,false);
   assert.equal(result.overlap,false);
   return result.canvases;
