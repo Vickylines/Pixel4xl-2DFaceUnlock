@@ -43,6 +43,12 @@ const upload=async value=>{
   await q('source').setInputFiles(textFile(value));
   await page.waitForFunction(()=>/本机文件/.test(document.getElementById('sample').textContent));
 };
+async function waitForLens(){
+  // details has layout before the toggle event populates its canvases.
+  await q('earlier').locator('strong').filter({hasText:'像素'}).waitFor();
+  await q('later').locator('strong').filter({hasText:'像素'}).waitFor();
+  await q('detail-value').filter({hasText:'框内'}).waitFor();
+}
 const frame=()=>page.evaluate(()=>[
   document.getElementById('group-title').textContent,
   document.getElementById('name').textContent,
@@ -75,13 +81,37 @@ try{
     await page.pdf({path:resolve(folder,'presentation.pdf'),preferCSSPageSize:true,printBackground:true});
   }
   await q('detail').locator('summary').click();
-  await q('earlier').locator('strong').waitFor();
-  const stats=await page.evaluate(()=>['earlier','later'].map(id=>{
-    return document.querySelector('#'+id+' strong').textContent;
-  }));
-  const counts=stats.map(s=>Number(s.split(' ')[0].replaceAll(',','')));
-  assert.ok(counts[0]>0&&counts[1]>counts[0]);
-  assert.ok(counts[1]>8000);
+  await waitForLens();
+  const {labels,reference}=await page.evaluate(()=>{
+    // Compare raw channel differences on this renderer. Near-identical text
+    // at 1,911 and 1,922 ms may rasterize to exactly the same pixels.
+    const layers=[1911,1922,1933].map(ms=>{
+      const target=rasterLayer();
+      sampleFrame(target.drawing,2,{failure:1150,retry:1920,success:1928},ms,0);
+      return target.ctx.getImageData(0,0,372,258).data;
+    });
+    function changed(a,b){
+      let n=0;
+      for(let k=0;k<a.length;k+=4){
+        const left=a[k+3],right=b[k+3];
+        if(Math.abs(left-right)>=12||
+          [0,1,2].some(c=>Math.abs(a[k+c]*left-b[k+c]*right)>=12*255))n++;
+      }
+      return n;
+    }
+    return {labels:['earlier','later'].map(id=>document.querySelector('#'+id+' strong').textContent),
+      reference:[changed(layers[0],layers[1]),changed(layers[1],layers[2])]};
+  });
+  console.log(engine,'retry and success pixel changes',labels,'reference',reference);
+  const counts=labels.map(s=>{
+    const result=s.match(/^([0-9,]+) 像素\s+([0-9.]+)%$/);
+    assert.ok(result,s);
+    const pixels=Number(result[1].replaceAll(',',''));
+    assert.equal(result[2],(pixels*100/(372*258)).toFixed(2));
+    return pixels;
+  });
+  assert.deepEqual(counts,reference);
+  assert.ok(counts[1]>counts[0]&&counts[1]>8000);
   const home=await content('detail-value');
   await q('earlier').press('ArrowLeft');
   assert.notEqual(await content('detail-value'),home);
@@ -95,6 +125,7 @@ try{
   assert.match(await content('detail-value'),/\(0, 10\)/);
   await save('copy','lens.html');
   await ready(resolve(folder,'lens.html'));
+  await waitForLens();
   assert.match(await content('detail-value'),/\(0, 10\)/);
   assert.equal(await q('later').getAttribute('aria-pressed'),'true');
   await click('earlier');
@@ -149,7 +180,7 @@ try{
   assert.equal(await active('grid').evaluate(n=>n===document.activeElement),true);
   await click('next');
   await q('detail').locator('summary').click();
-  await q('earlier').locator('strong').waitFor();
+  await waitForLens();
   const expected=await frame();
   await save('copy','reopen.html');
   await ready(resolve(folder,'reopen.html'));

@@ -13,7 +13,7 @@ const results=[];
 try{
  await page.goto(new URL('../build/pixel-motion-presentation.html',import.meta.url).href);
  await page.locator('#detail summary').click()
- await page.locator('#earlier strong').waitFor();
+ await page.locator('#detail-value').filter({hasText:'框内'}).waitFor();
  for(const record of dataset){
   const {mode,hz,retryMs,number}=record;
   const group=expected.filter(x=>x.run===record);
