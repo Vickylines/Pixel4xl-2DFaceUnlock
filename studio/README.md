@@ -175,6 +175,8 @@ JVM 和浏览器逐项比较 74,340 组状态。复用画面的测试另取 1,06
 
 [构建流程](../.github/workflows/showcase.yml)还会在 Android 模拟器上采集画面。按[固定回放说明](../showcase/README.md#在浏览器逐帧对比)导出 213 张四格原图后，运行 `node tests/android.mjs`。要用 WebKit 复测，先在 `tools/playback` 安装 Playwright 的 WebKit，设置环境变量 `ENGINE=webkit`。
 
+[Android CI](../.github/workflows/android.yml) 在主分支和 `codex/` 分支上分别运行单元测试、构建和 lint。Robolectric 的 Android 运行包按 `app/build.gradle` 缓存。动效回放、逐帧读数和浏览器导出见 [Motion showcase](../.github/workflows/showcase.yml) 的独立报告。
+
 [手机布局](docs/phone.png)　[轻锁复测界面](docs/check-phone.png)　[自定义时序的画面对照数据](docs/scene-comparison.json)
 
 ## 许可
