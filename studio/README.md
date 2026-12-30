@@ -7,6 +7,7 @@
 | 文件 | 体验 |
 | --- | --- |
 | `pixel-motion.html` | 调整失败、重试和成功的时刻，导出截图和动图 |
+| `pixel-motion-presentation.html` | [重试的八毫秒](docs/presentation.md)，沿着一帧动画追到系统合成，放大相邻两帧的差异 |
 | `pixel-motion-hold.html` | [多留一毫秒](docs/playback.md)，用 36 轮记录试算，再和 144 轮实测对照 |
 | `pixel-motion-playback.html` | 回看两轮记录，定位错过的画面，再用自己的浏览器试播 |
 | `pixel-motion-alignment.html` | 查看一次相差 168 毫秒的采样，切换样式后找回原帧 |
@@ -17,6 +18,16 @@
 | `pixel-motion-check.html` | 按 Android 记录的 216 个时刻重绘轻锁阴影，检查修复前后的轮廓 |
 
 ![四款同步播放，时间轴可单独调整失败、重试和成功](../assets/motion-studio.png)
+
+## 1,922 毫秒这一帧出现在哪里
+
+打开 `pixel-motion-presentation.html`，点「查看两次回放」。在同一台 90 Hz 模拟器上，应用按 45 Hz 渲染时，第一轮「聚焦」从 1,911 毫秒跳到 1,933 毫秒。选中 90 Hz 那行，1,922 毫秒处多出一帧重试。
+
+展开「这三帧相差多少」，看文字轮廓的变化。继续往下看应用与系统耗时，再点「导出四款窗口记录」，回到编辑器打开整组动画。
+
+![比较 45 Hz 和 90 Hz 的采样，查看相邻三帧](docs/presentation.png)
+
+[单页报告](docs/presentation.pdf)　[180 次播放明细](docs/presentation.csv)　[Android 采集方法](inspection/timeline/README.md)
 
 ## 多留一毫秒，哪一轮会看到重试
 
@@ -127,6 +138,7 @@ npm ci --prefix ../tools/playback --ignore-scripts --no-fund --no-audit
 node build.mjs
 node inspection/case.mjs
 node --test tests/*.test.mjs
+python -B -m unittest discover -s inspection/timeline
 node tests/timeline.mjs
 node tests/studio.mjs
 node tests/export-scene.mjs
@@ -147,6 +159,8 @@ node tests/refresh.mjs
 node tests/refresh-sweep.mjs
 node tests/playback.mjs
 node tests/hold.mjs
+node tests/presentation.mjs
+node tests/presentation-pixels.mjs
 node tests/pulse.mjs
 node tests/pulse-browser.mjs
 node tests/pulse-exports.mjs

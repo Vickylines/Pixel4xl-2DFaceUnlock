@@ -27,7 +27,7 @@ import java.util.Arrays;
 /** Exercises the actual packaged demo on an emulator with no lock-screen module installed. */
 public final class ShowcaseInspection extends Instrumentation {
     private volatile ShowcaseActivity activity;
-    private boolean export, measure, compact, samples, batch;
+    private boolean export, measure, compact, samples, batch, presentation;
     private byte[] scene;
 
     @Override public void onCreate(Bundle args) {
@@ -36,6 +36,7 @@ public final class ShowcaseInspection extends Instrumentation {
         measure = args != null && "true".equals(args.getString("measureFrames"));
         compact = args != null && "true".equals(args.getString("compact"));
         batch = args != null && "true".equals(args.getString("batchFrames"));
+        presentation = args != null && "true".equals(args.getString("presentation"));
         samples = args != null && "true".equals(args.getString("captureSamples"));
         if (args != null && args.containsKey("scene64"))
             scene = android.util.Base64.decode(args.getString("scene64"), android.util.Base64.DEFAULT);
@@ -75,6 +76,12 @@ public final class ShowcaseInspection extends Instrumentation {
             activity = (ShowcaseActivity) startActivitySync(new Intent(getTargetContext(), ShowcaseActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
+            if (presentation) {
+                require(scene != null, "A motion scene is required");
+                result.putString("stream", new PresentationInspection(this,activity).run(scene));
+                status = Activity.RESULT_OK;
+                return;
+            }
             new FrameInspection(this, activity).checkRepeatedTimes();
             tap("step-0");
             int time = position();

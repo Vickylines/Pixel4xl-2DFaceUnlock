@@ -148,7 +148,7 @@ final class ClipInspection extends MotionDriver {
         }
     }
 
-    private void importClip(byte[] bytes, MotionClip clip, int style) throws Exception {
+    void importClip(byte[] bytes, MotionClip clip, int style) throws Exception {
         choose(bytes);
         String styleTag = "style-" + AnimationStyle.positionOf(style);
         await(() -> find("time").isEnabled() && find(styleTag).isSelected()

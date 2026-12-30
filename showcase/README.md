@@ -6,6 +6,8 @@
 
 ![四种动画在相同时刻的扫描、重试与成功状态](../assets/lockscreen-retry.webp)
 
+使用测试 APK 可以在 Android 15 模拟器采集[应用帧与系统合成记录](../studio/inspection/timeline/README.md)。查看[同一段 8 毫秒重试的 180 次播放](../studio/docs/presentation.md)。
+
 ## 操作
 
 1. 点「扫描」暂停，切换样式，比较同一时刻的形态。

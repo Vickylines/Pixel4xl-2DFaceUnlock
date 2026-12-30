@@ -61,6 +61,7 @@ jobs:
           npm ci --prefix ../tools/playback --ignore-scripts --no-fund --no-audit
           node build.mjs
           node --test tests/*.test.mjs
+          python3 -B -m unittest discover -s inspection/timeline
           node tests/cue-sweep.mjs
           node tests/pulse.mjs
           node inspection/case.mjs
@@ -116,6 +117,7 @@ jobs:
           node tests/refresh-sweep.mjs
           node tests/playback.mjs
           node tests/hold.mjs
+          node tests/presentation.mjs
           node tests/pulse-exports.mjs --shifts 0,6,13
           node tests/android.mjs
           node tests/atlas.mjs
@@ -154,6 +156,8 @@ jobs:
             studio/reports/chromium/pulse/export.png
             studio/reports/chromium/events/
             studio/reports/chromium/film/
+            studio/reports/chromium/timeline/*.png
+            studio/reports/chromium/timeline/*.pdf
             studio/reports/chromium/device/events-*.png
             studio/reports/chromium/reopen/desktop.png
             studio/reports/short-retries.json
@@ -168,7 +172,7 @@ jobs:
   webkit:
     name: Replay the Android reference in WebKit
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 35
     env:
       ENGINE: webkit
     defaults:
@@ -218,6 +222,7 @@ jobs:
           node tests/refresh-sweep.mjs
           node tests/playback.mjs
           node tests/hold.mjs
+          node tests/presentation.mjs
           node tests/pulse-exports.mjs --shifts 0,6,13
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -230,6 +235,7 @@ jobs:
             studio/reports/webkit/device/share-390.png
             studio/reports/webkit/events/
             studio/reports/webkit/film/
+            studio/reports/webkit/timeline/*.png
             studio/reports/webkit/device/events-*.png
             studio/reports/webkit/reuse.json
             studio/reports/webkit/scene.json

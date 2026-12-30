@@ -27,6 +27,10 @@ studio/samples/pulse/**/*.json text eol=lf
 studio/docs/*.csv text eol=lf
 studio/docs/*.json text eol=lf
 studio/web/* text eol=lf
+studio/web/timeline/* text eol=lf
+studio/samples/timeline/*.json text eol=lf
+studio/inspection/timeline/*.py text eol=lf
+studio/inspection/timeline/*.pbtxt text eol=lf
 studio/type/*.txt text eol=lf
 *.woff2 binary
 *.zip binary

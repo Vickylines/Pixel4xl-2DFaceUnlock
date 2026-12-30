@@ -1,0 +1,23 @@
+buffers { size_kb: 65536 fill_policy: RING_BUFFER }
+trigger_config {
+  trigger_mode: STOP_TRACING
+  triggers { name: "TRIGGER_NAME" stop_delay_ms: 0 }
+  trigger_timeout_ms: 55000
+}
+data_sources { config { name: "android.surfaceflinger.frametimeline" } }
+data_sources {
+  config {
+    name: "linux.ftrace"
+    ftrace_config {
+      atrace_categories: "view"
+      atrace_apps: "com.yusd.pixel2dface.showcase"
+      ftrace_events: "ftrace/print"
+    }
+  }
+}
+data_sources {
+  config {
+    name: "linux.process_stats"
+    process_stats_config { scan_all_processes_on_start: true }
+  }
+}

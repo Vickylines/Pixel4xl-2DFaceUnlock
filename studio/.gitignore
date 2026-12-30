@@ -1,3 +1,5 @@
 node_modules/
 reports/
 .site/
+__pycache__/
+*.pftrace

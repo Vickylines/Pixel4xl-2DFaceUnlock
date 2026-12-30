@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>重试的八毫秒 | 锁屏动画实验室</title>
+  <style>/* sheet */</style>
+</head>
+<body>
+<p id="loading" role="status">正在读取安卓帧记录</p>
+<main hidden>
+  <header class="bar">
+    <div class="brand"><svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36"><g stroke="currentColor" fill="none" stroke-width="2.6"><circle cx="18" cy="18" r="14" stroke-dasharray="15 7" transform="rotate(-28 18 18)"/><path d="M8 18h5l3-7 4 14 3-7h5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>锁屏动画实验室</div>
+    <nav aria-label="记录文件">
+      <input type="file" id="source" accept=".json,application/json" hidden>
+      <button id="open">导入记录</button>
+      <button id="restore" hidden>返回样本</button>
+      <button id="copy">另存网页</button>
+      <button id="print" class="accent">打印</button>
+    </nav>
+  </header>
+  <p id="error" role="alert"></p>
+
+  <div class="intro">
+    <div>
+      <p class="kicker">ANDROID <span>／</span> 帧时间线</p>
+      <h1>重试的八毫秒</h1>
+    </div>
+    <div class="invitation"><p id="lead"></p><button id="compare" class="accent">查看两次回放</button></div>
+  </div>
+  <section class="console" aria-label="对照重试画面">
+    <div class="matrix">
+      <div class="line"><h2 id="choice-title">重试从哪一刻开始</h2><span id="count"></span></div>
+      <p>点选一格。分子是系统记录到重试阶段的次数，分母是播放次数。</p>
+      <div class="choice-table"><table aria-labelledby="choice-title">
+        <thead id="columns"></thead>
+        <tbody id="matrix"></tbody>
+      </table></div>
+      <p id="rate-note"></p>
+      <div class="key"><span><i></i>有呈现记录</span><span><i class="skip"></i>跨过重试</span><span><i class="other"></i>记录缺口或丢帧</span></div>
+    </div>
+    <div class="samples">
+      <div class="line"><h2 id="group-title"></h2><span id="ratio"></span></div>
+      <p id="group-status"></p>
+      <div id="grid" role="group" aria-label="选择轮次和动画"></div>
+      <div class="line actions"><button id="swap">对照另一起点</button><button id="pick-gap">找一条特殊记录</button></div>
+    </div>
+  </section>
+  <section aria-label="逐帧回放" class="viewer">
+    <div id="comparison" aria-labelledby="paired-title">
+      <div class="line">
+        <h2 id="paired-title"></h2>
+        <span id="duration"></span>
+      </div>
+      <div id="strips" role="group" aria-label="选择同一屏幕模式下的渲染频率"></div>
+      <p id="strip-note"></p>
+    </div>
+    <div class="line stagehead">
+      <div class="line pair"><h2 id="name"></h2><span id="position"></span></div>
+      <div class="line move">
+        <button id="previous" aria-label="上一帧">←</button>
+        <button id="retry">定位重试</button>
+        <button id="next" aria-label="下一帧">→</button>
+      </div>
+    </div>
+    <div class="film" id="film">
+      <button type="button" id="left" class="still"><canvas aria-hidden="true" width="510" height="286"></canvas><span></span></button>
+      <figure id="centre" class="still"><canvas aria-hidden="true" width="510" height="286"></canvas><figcaption></figcaption></figure>
+      <button type="button" id="right" class="still"><canvas aria-hidden="true" width="510" height="286"></canvas><span></span></button>
+    </div>
+    <p id="story" role="status"></p>
+    <details id="detail">
+      <summary>这三帧相差多少</summary>
+      <div class="detail-body">
+        <p>橙色标出相邻两帧的变化。选中一张图，再点图中的任意位置或按方向键移动白框。</p>
+        <div class="masks">
+          <button id="earlier" type="button" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home">
+            <canvas aria-hidden="true" width="372" height="258"></canvas>
+            <span></span><strong></strong>
+          </button>
+          <button id="later" type="button" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home">
+            <canvas aria-hidden="true" width="372" height="258"></canvas>
+            <span></span><strong></strong>
+          </button>
+          <div class="readout">
+            <h3>局部放大</h3>
+            <p id="detail-value" role="status"></p>
+            <button id="locate" class="accent">定位变化最密处</button>
+            <button id="detail-save">保存对照图</button>
+          </div>
+        </div>
+        <div id="zooms">
+          <figure><canvas aria-hidden="true" width="248" height="172"></canvas><figcaption></figcaption></figure>
+          <figure><canvas aria-hidden="true" width="248" height="172"></canvas><figcaption>变化标记</figcaption></figure>
+          <figure><canvas aria-hidden="true" width="248" height="172"></canvas><figcaption></figcaption></figure>
+        </div>
+        <p class="detail-method">以当前浏览器按时刻重绘的 372 × 258 像素图层为准。预乘透明度后，任一颜色通道或透明度相差至少 12 级就计入变化。不同浏览器的抗锯齿和文字栅格化会影响像素数。</p>
+      </div>
+    </details>
+    <div class="track-wrap">
+      <canvas id="track" height="64" aria-hidden="true"></canvas>
+      <input type="range" id="seek" min="0" value="0" aria-label="逐帧查看动画">
+    </div>
+    <div class="line bounds"><span>第 1 帧</span><span>按方向键逐帧查看</span><span id="end"></span></div>
+    <p class="track-note">从左到右按帧序排列，柱高表示绘制至合成的耗时。<span id="ceiling"></span>短横线表示记录缺口或丢帧。</p>
+  </section>
+  <section class="system" aria-labelledby="frame-title">
+    <div class="line systemhead">
+      <h2 id="frame-title">应用与系统耗时</h2><span id="paper-frame"></span>
+      <div class="line actions"><button id="lag">找一次延迟呈现</button><button id="long">最慢一帧</button></div>
+    </div>
+    <div class="content">
+      <div>
+        <div class="line numbers"><strong id="latency"></strong><span id="destination"></span></div>
+        <div id="journey"></div>
+        <p id="description"></p>
+      </div>
+      <div class="values">
+        <div class="line"><span>窗口总耗时</span><strong id="total"></strong></div>
+        <div class="line"><span>窗口预算</span><strong id="budget"></strong></div>
+        <div class="line"><span>应用帧编号</span><strong id="app-token"></strong></div>
+        <div class="line"><span>合成帧编号</span><strong id="display-token"></strong></div>
+        <div class="line"><span>应用帧归因</span><strong id="cause"></strong></div>
+      </div>
+    </div>
+    <div id="stats"></div>
+    <p id="quality"></p>
+    <details id="raw">
+      <summary>查看这帧的原始数据</summary>
+      <table><thead><tr><th scope="col">字段</th><th scope="col">数值</th></tr></thead><tbody id="row"></tbody></table>
+    </details>
+  </section>
+  <section class="notes" aria-labelledby="notes-title">
+    <div>
+      <h2 id="notes-title">这份记录是怎么来的</h2>
+      <p id="source-note"></p>
+      <p>重试持续 8 毫秒，到达成功时刻就计入成功阶段。画面由原动画的 Java 绘图代码按时刻重绘。这里统计系统记录到的动画阶段。即使有一帧落在重试阶段，画面也可能与前一帧十分相似。</p>
+      <p>先用同步时间、窗口总耗时和绘制耗时核对窗口记录，再沿着应用帧编号找到合成帧。从应用帧开始算到系统合成结束，单列系统丢弃或对应关系模糊的记录。实体屏幕点亮时间需用外部设备测量。</p>
+    </div>
+    <nav aria-label="数据导出" class="exports">
+      <button id="group-json" class="accent">导出四款窗口记录</button>
+      <button id="csv">导出这条动画 CSV</button>
+      <button id="all"></button>
+    </nav>
+  </section>
+  <footer>
+    <p id="sample"></p>
+    <details><summary>代码与字体许可</summary><!-- notices --></details>
+  </footer>
+</main>
+<script id="runs" type="application/gzip"><!-- samples --></script>
+<script id="selection" type="application/json">{}</script>
+<script>/* code */</script>
+</body>
+</html>
