@@ -118,6 +118,8 @@ jobs:
           node tests/playback.mjs
           node tests/hold.mjs
           node tests/presentation.mjs
+          node tests/light.mjs
+          node tests/light-fit.mjs
           node tests/pulse-exports.mjs --shifts 0,6,13
           node tests/android.mjs
           node tests/atlas.mjs
@@ -156,6 +158,8 @@ jobs:
             studio/reports/chromium/pulse/export.png
             studio/reports/chromium/events/
             studio/reports/chromium/film/
+            studio/reports/chromium/light/
+            studio/reports/chromium/light-fit.json
             studio/reports/chromium/timeline/*.png
             studio/reports/chromium/timeline/*.pdf
             studio/reports/chromium/device/events-*.png
@@ -223,6 +227,8 @@ jobs:
           node tests/playback.mjs
           node tests/hold.mjs
           node tests/presentation.mjs
+          node tests/light.mjs
+          node tests/light-fit.mjs
           node tests/pulse-exports.mjs --shifts 0,6,13
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -235,6 +241,8 @@ jobs:
             studio/reports/webkit/device/share-390.png
             studio/reports/webkit/events/
             studio/reports/webkit/film/
+            studio/reports/webkit/light/
+            studio/reports/webkit/light-fit.json
             studio/reports/webkit/timeline/*.png
             studio/reports/webkit/device/events-*.png
             studio/reports/webkit/reuse.json

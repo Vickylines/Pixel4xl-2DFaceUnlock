@@ -2,11 +2,12 @@
 
 [下载离线演示](https://raw.githubusercontent.com/Vickylines/Pixel4xl-2DFaceUnlock/main/studio/docs/Pixel-Motion-Studio.zip)　[安装 Android 演示](../showcase/README.md)　[查看画面对照](inspection/README.md)
 
-解压后直接打开网页。第一次体验可以从 8 毫秒的重试开始。
+解压后直接打开网页。试设计时，可以从「壁纸试片」开始。想追踪 Android 绘制和合成时序，先看「重试的八毫秒」。
 
 | 文件 | 体验 |
 | --- | --- |
 | `pixel-motion.html` | 调整失败、重试和成功的时刻，导出截图和动图 |
+| `pixel-motion-light.html` | [壁纸试片](docs/light.md)，看 43 帧里哪一帧最容易和背景混在一起，移动图形或裁出新壁纸 |
 | `pixel-motion-presentation.html` | [重试的八毫秒](docs/presentation.md)，沿着一帧动画追到系统合成，放大相邻两帧的差异 |
 | `pixel-motion-hold.html` | [多留一毫秒](docs/playback.md)，用 36 轮记录试算，再和 144 轮实测对照 |
 | `pixel-motion-playback.html` | 回看两轮记录，定位错过的画面，再用自己的浏览器试播 |
@@ -18,6 +19,12 @@
 | `pixel-motion-check.html` | 按 Android 记录的 216 个时刻重绘轻锁阴影，检查修复前后的轮廓 |
 
 ![四款同步播放，时间轴可单独调整失败、重试和成功](../assets/motion-studio.png)
+
+## 轻锁和天边的落日
+
+在「暮港」里点「跳到最低点」，再点「放大看这一帧」。洋红色标出低对比的轮廓。点「裁壁纸」保持图形位置不变，从四种倍率里选取景，也可以直接拖动右图。
+
+[![移动轻锁前后的画面和逐帧读数](docs/light/overview.png)](docs/light.md)
 
 ## 1,922 毫秒这一帧出现在哪里
 
@@ -161,6 +168,9 @@ node tests/playback.mjs
 node tests/hold.mjs
 node tests/presentation.mjs
 node tests/presentation-pixels.mjs
+node tests/light.mjs
+node tests/light-fit.mjs
+node tests/light-speed.mjs
 node tests/pulse.mjs
 node tests/pulse-browser.mjs
 node tests/pulse-exports.mjs

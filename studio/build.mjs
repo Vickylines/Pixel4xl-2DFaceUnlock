@@ -1,6 +1,7 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {pulseStudy} from './build-pulse.mjs';
 import {presentation} from './build-presentation.mjs';
+import {lighting} from './build-light.mjs';
 import {holdStudy} from './build-hold.mjs';
 import '../showcase/inspection/trace.js';
 import './web/scenario.js';
@@ -67,6 +68,7 @@ const files={
   'pixel-motion-refresh.html':await display.text(),
   'pixel-motion-playback.html':await observed.text(),
   'pixel-motion-presentation.html':await presentation(),
+  'pixel-motion-light.html':await lighting(),
   'pixel-motion-hold.html':await holdStudy(saved),
   'pixel-motion-events.html':await pulseStudy(html),
   'retry-scene.json':JSON.stringify(MotionData.documentFor(focus.scene,focus.style))+'\n',

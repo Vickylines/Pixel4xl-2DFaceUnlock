@@ -1,0 +1,45 @@
+{
+  "engine": "firefox",
+  "version": "155.0",
+  "styles": 4,
+  "papers": 3,
+  "target": 3,
+  "candidates": 495,
+  "ticks": 43,
+  "full": 133.5,
+  "ordered": 11,
+  "readings": [
+    {
+      "full": 134,
+      "ordered": 11
+    },
+    {
+      "ordered": 10,
+      "full": 135
+    },
+    {
+      "full": 135,
+      "ordered": 15
+    },
+    {
+      "ordered": 11,
+      "full": 139
+    },
+    {
+      "full": 133,
+      "ordered": 10
+    },
+    {
+      "ordered": 10,
+      "full": 132
+    },
+    {
+      "full": 130,
+      "ordered": 12
+    },
+    {
+      "ordered": 12,
+      "full": 133
+    }
+  ]
+}

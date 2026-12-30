@@ -22,6 +22,8 @@
 
 ![锁屏动画实验室中的同步预览和事件时间轴](assets/motion-studio.png)
 
+打开 `pixel-motion-light.html`，用[壁纸试片](studio/docs/light.md)比较四款动画。先在暮港的晚霞中移动轻锁，再固定轻锁，换一幅取景。可以导出壁纸、两张并排的试片和 43 帧读数。
+
 打开 `pixel-motion-presentation.html`，点「查看两次回放」。在同一台 Android 15 模拟器上，比较 45 Hz 与 90 Hz 渲染时的[重试画面](studio/docs/presentation.md)。选中 1,922 毫秒那一帧，放大文字差异，再追到系统合成记录。也可以直接看[一页报告](studio/docs/presentation.pdf)。
 
 打开 `pixel-motion-hold.html`，把重试时长从 8 毫秒调到 9 毫秒。36 轮试播的回调时间保持原样，选中重试的轮数从 26 变成 27。往下翻，把四种时长的试算和重新导出动图后的 144 轮记录放在一起看。打开 `pixel-motion-playback.html`，可以在[两次原速回放](studio/docs/playback.md)间切换，或在自己的浏览器里试播。
